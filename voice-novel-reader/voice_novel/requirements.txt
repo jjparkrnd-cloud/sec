@@ -1,0 +1,5 @@
+edge-tts==7.4.2
+anthropic==2.23.0
+pygame-ce==2.5.8
+openai==3.74.1
+google-genai==3.12.0

@@ -1,0 +1,1109 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>음성소설 낭독기</title>
+<meta name="claude:search" content="소설을 나레이션과 인물 대사로 나누고 인물마다 다른 목소리, 감정에 맞는 말투로 읽어 주는 낭독 도구입니다. 텍스트를 붙여넣거나 파일을 연 뒤 AI 분석(Claude, Gemini, GPT)이나 간단 분석을 하고, 인물별 목소리와 감정 세기를 조절해 들을 수 있습니다. 오디오북, 음성소설, TTS 리더와 비슷합니다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Noto+Sans+KR:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121218);--ink:light-dark(#1b1b1f,#ecebf3);--mute:light-dark(#5d5c68,#a9a8b6);--band:light-dark(#2b2a6b,#1d1c4a);--line:light-dark(#e3e2ea,#2c2b38);--hl:light-dark(#ffe1d6,#4a2a22);--acc:#ff6b4a;--panel:light-dark(#f4f3f8,#1b1b24)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+header{background:var(--band);color:#fff;padding:12px max(1.5vw,12px) 10px}
+header h1 .ver{font-size:14px;font-weight:600;color:#d9d8f5;margin-left:10px;vertical-align:middle}
+header h1{margin:0;font-size:clamp(24px,3.4vw,36px);line-height:1.05;font-weight:800}
+header p{margin:8px 0 0;color:#d9d8f5;font-size:15px}
+main{width:100%;margin:0;padding:12px max(1.5vw,12px) 0;display:grid;grid-template-columns:minmax(0,1fr) clamp(320px,24vw,420px);gap:20px}
+/* 화면 고정: 위 메뉴·오른쪽 설정·아래 재생 막대는 그대로 두고, 글 목록만 스크롤된다 */
+html,body{height:100%}
+body{display:flex;flex-direction:column}
+header{flex:none}
+main{flex:1 1 auto;min-height:0}
+main>section{display:flex;flex-direction:column;min-height:0}
+#scroller{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-right:4px}
+aside{min-height:0;overflow-y:auto;padding-bottom:12px}
+#bar{flex:none}
+@media(max-width:860px){
+  main{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
+  aside{max-height:24vh;border-top:1px solid var(--line);padding-top:10px}
+  header p{display:none}
+}
+.tools{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center}
+button,select,.file{font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:0 14px;cursor:pointer}
+button.main{background:var(--band);color:#fff;border-color:var(--band);font-weight:600}
+button:disabled{opacity:.5;cursor:default}
+button:focus-visible,select:focus-visible,textarea:focus-visible,input:focus-visible,.file:focus-within{outline:3px solid var(--acc);outline-offset:2px}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.file{display:inline-flex;align-items:center}
+.file input{position:absolute;opacity:0;width:1px;height:1px}
+.sep{width:1px;align-self:stretch;background:var(--line);margin:0 4px}
+#list{border-top:1px solid var(--line)}
+.seg{display:grid;grid-template-columns:92px minmax(0,1fr);gap:10px;padding:8px 6px;border-bottom:1px solid var(--line);cursor:pointer;border-radius:6px}
+.seg:hover{background:var(--panel)}
+.seg.on{background:var(--hl);box-shadow:inset 3px 0 0 var(--acc)}
+.seg.sel{outline:2px solid var(--acc);outline-offset:-2px}
+.who{font-size:13px;font-weight:600;line-height:1.3}
+.who small{display:block;font-weight:400;color:var(--mute)}
+.who i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;font-style:normal}
+.txt{font:18px/1.75 "Gowun Batang",serif}
+.seg.nar .txt{color:light-dark(#33323b,#d6d5e0)}
+.seg.done .txt{color:var(--mute)}
+#plain{font:19px/1.95 "Gowun Batang",serif;border-top:1px solid var(--line);padding-top:12px;white-space:pre-wrap}
+#edit{width:100%;min-height:60vh;font:18px/1.8 "Gowun Batang",serif;padding:14px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink);resize:vertical}
+.note{color:var(--mute);font-size:13px;margin:6px 0 0}
+#segEdit{display:none;gap:8px;flex-wrap:wrap;align-items:center;background:var(--panel);border-radius:12px;padding:10px;margin-bottom:10px}
+#segEdit.show{display:flex}
+aside{display:grid;gap:18px;align-content:start}
+aside h2{font-size:16px;margin:0 0 8px;font-weight:800}
+.box{background:var(--panel);border-radius:14px;padding:14px}
+.ch{border-top:1px solid var(--line);padding:10px 0}
+.ch:first-of-type{border-top:0;padding-top:0}
+.chh{display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:600}
+.chh small{color:var(--mute);font-weight:400}
+.ch select{width:100%;margin:6px 0}
+.sl{display:grid;grid-template-columns:56px minmax(0,1fr) 48px;gap:6px;align-items:center;font-size:13px;color:var(--mute)}
+input[type=range]{width:100%;accent-color:var(--acc);height:30px}
+.chk{display:flex;gap:8px;align-items:center;font-size:15px;min-height:36px}
+.chk input{width:20px;height:20px;accent-color:var(--acc)}
+#bar{background:var(--band);color:#fff;padding:10px max(1.5vw,12px) calc(10px + env(safe-area-inset-bottom,0px));display:flex;gap:10px;align-items:center;flex-wrap:wrap;box-shadow:0 -6px 20px #0003;z-index:5}
+#bar button{background:#ffffff1a;color:#fff;border-color:#ffffff33;min-width:48px}
+#bar #play{background:var(--acc);border-color:var(--acc);font-weight:800;min-width:120px}
+#spd{display:flex;align-items:center;gap:6px;font-weight:600}#spd span{min-width:52px;text-align:center}
+#prog{flex:1 1 180px;display:grid;gap:4px;font-size:13px;color:#d9d8f5}
+#track{height:6px;background:#ffffff26;border-radius:3px;overflow:hidden}
+#fill{height:100%;width:0;background:var(--acc)}
+#msg{display:none;background:var(--hl);border-radius:10px;padding:10px 14px;margin-bottom:12px}
+#msg.show{display:block}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+header{position:relative}
+#setBtn{position:absolute;right:max(1.5vw,12px);top:10px;background:#ffffff1a;color:#fff;border-color:#ffffff40}
+header h1,header p{padding-right:110px}
+#setDlg{width:min(640px,94vw);max-height:88vh;border:0;border-radius:16px;padding:16px;background:var(--bg);color:var(--ink);box-shadow:0 20px 60px #0006}
+#setDlg::backdrop{background:#0008}
+#setDlg .box{margin-top:12px}
+#setDlg h3{margin:0 0 8px;font-size:16px}
+.dlgHead{display:flex;justify-content:space-between;align-items:center;gap:8px}.dlgHead h2{margin:0;font-size:20px}
+#keys{margin-top:12px}
+</style>
+</head>
+<body>
+<header>
+<button id="setBtn" aria-haspopup="dialog">⚙ 설정</button>
+<h1>음성소설 낭독기<span class="ver" id="appVer"></span></h1>
+<p>소설을 나레이션과 대사로 나누고, 인물마다 다른 목소리와 감정으로 읽어 줘요. 개발 중 테스트용 웹 버전이에요. 크롬이나 엣지에서 열어 주세요.</p>
+</header>
+<main>
+<section>
+<div id="msg" role="status"></div>
+<div class="tools">
+<label class="file">텍스트 파일 열기<input type="file" id="file" accept=".txt,text/plain"></label>
+<button id="tEdit" aria-pressed="false">글 편집</button>
+<span class="sep"></span>
+<button id="aiBtn" class="main">AI 분석</button>
+<button id="simpleBtn">간단 분석</button>
+<span class="note" id="provNote" style="margin:0"></span>
+</div>
+<div id="segEdit">
+<span>선택한 문장</span>
+<select id="segSpeaker" aria-label="화자"></select>
+<select id="segEmotion" aria-label="감정"></select>
+<button id="segApply">바꾸기</button>
+<button id="segHear">이 문장 듣기</button>
+</div>
+<div id="scroller">
+<div id="list"></div>
+<div id="plain"></div>
+<div id="editWrap" hidden>
+<textarea id="edit" placeholder="여기에 소설을 붙여넣으세요."></textarea>
+<p class="note">편집을 마치면 ‘글 편집’을 다시 누르세요. 글을 바꾸면 분석을 다시 해야 해요.</p>
+</div>
+<p class="note" id="sampleNote">처음 보이는 글은 예시예요.</p>
+</div>
+</section>
+<aside>
+<div class="box">
+<h2>음성 엔진</h2>
+<select id="engine" style="width:100%">
+<option value="browser">브라우저 음성 (인물별 목소리 · 감정)</option>
+<option value="claude">Claude 음성 (자연스러움 · 4가지 목소리)</option>
+<option value="local">내 PC AI 음성 (Qwen3-TTS · 무료 · 사람 같은 목소리)</option>
+<option value="stonic">Supertonic 3 (서버 없이 · 무료 · 빠름 · 저사양 PC용)</option>
+</select>
+<p class="note" id="engineNote"></p>
+
+</div>
+<div class="box">
+<h2>읽는 느낌</h2>
+<label class="chk"><input type="checkbox" id="calm"> 차분하게 읽기 (덜 기계적으로)</label>
+<label class="chk"><input type="checkbox" id="prefill"> 분석 후 바로 음성 미리 만들기</label>
+<div class="sl"><label for="intensity">감정 세기</label><input type="range" id="intensity" min="0" max="100" step="5"><span id="intV"></span></div>
+<div class="sl"><label for="speed">전체 속도</label><input type="range" id="speed" min="0.6" max="3" step="0.1"><span id="speedV"></span></div>
+</div>
+<div class="box">
+<h2>인물별 목소리</h2>
+<div id="chars"><p class="note" style="margin:0">분석을 하면 인물이 여기에 나와요.</p></div>
+<label class="chk" id="allWrap"><input type="checkbox" id="allLang"> 다른 언어 음성도 보기</label>
+<button id="reassign" style="width:100%;margin-top:6px">목소리 자동 배정</button>
+</div>
+<p class="note">단축키: 스페이스 재생·일시정지, ← → 이전·다음 문장, ↑ ↓ 빠르게·느리게, Esc 정지. 글과 읽던 위치는 이 브라우저에 자동 저장돼서 다음에 이어 들을 수 있어요.</p>
+</aside>
+</main>
+<dialog id="setDlg" aria-labelledby="setTitle">
+<div class="dlgHead"><h2 id="setTitle">설정</h2><button id="setClose" aria-label="설정 닫기">닫기</button></div>
+<section class="box">
+<h3>AI 분석</h3>
+<label for="provider" class="note" style="margin:0 0 4px;display:block">분석에 쓸 AI</label>
+<select id="provider" style="width:100%"></select>
+<div id="keyBox">
+<p class="note" style="margin:0 0 8px">쓰려는 회사의 키만 넣으면 돼요. 키는 이 컴퓨터의 이 브라우저에만 저장돼요.</p>
+<div id="keys"></div>
+<p class="note">무료로 쓸 때 알아 둘 점: Gemini와 OpenRouter 무료 모델은 보낸 글이 서비스 개선에 쓰일 수 있고, 붐비면 느려져요. Ollama는 글이 내 PC 밖으로 나가지 않지만, 처음에 한 번 설치가 필요해요. 설치 후 윈도우 설정 → 시스템 → 정보 → 고급 시스템 설정 → 환경 변수에서 <b>OLLAMA_ORIGINS</b> 이름에 값 <b>*</b>을 추가하고 Ollama를 다시 켜야 이 페이지에서 연결돼요.</p>
+</div>
+</section>
+<section class="box" id="stSec">
+<h3>Supertonic 3 (서버 없이 브라우저 안에서)</h3>
+<p class="note" style="margin:0 0 8px">처음 한 번 모델(약 400MB)이 필요해요. PC에 이미 받아 둔 모델 폴더(예: C:\john_qw\novel_v1\음성비교\supertonic3_model)를 고르거나 인터넷에서 받으면, 이 브라우저에 저장돼서 다음부터는 바로 써요.</p>
+<div style="display:flex;gap:8px;flex-wrap:wrap">
+<label class="file">PC에 있는 모델 폴더 고르기<input type="file" id="stFolder" webkitdirectory multiple></label>
+<button id="stDown">인터넷에서 받기</button>
+</div>
+<div class="sl" style="grid-template-columns:56px minmax(0,1fr);margin-top:8px"><label for="stSteps">품질</label><select id="stSteps"><option value="5">빠르게 (5단계, 저사양 PC)</option><option value="8">보통 (8단계)</option><option value="12">좋게 (12단계, 느림)</option></select></div>
+<p class="note" id="stRes" role="status"></p>
+</section>
+<section class="box" id="localSec">
+<h3>내 PC 음성 서버</h3>
+<p class="note" style="margin:0 0 8px">‘내 PC AI 음성’ 엔진이 쓰는 서버예요. 보통은 그대로 두면 돼요.</p>
+<div id="localBox" style="display:grid;gap:6px">
+<input id="ttsUrl" aria-label="음성 서버 주소" placeholder="음성 서버 주소 (기본: http://localhost:8000)" style="font:inherit;font-size:16px;min-height:40px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 10px">
+<input id="ttsModel" aria-label="음성 모델" placeholder="모델 (기본: Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice)" style="font:inherit;font-size:16px;min-height:40px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 10px">
+<button id="ttsTest">음성 서버 연결 테스트</button>
+<span class="note" id="ttsRes" role="status" style="margin:0"></span>
+</div>
+</section>
+</dialog>
+<div id="bar">
+<button id="prev" aria-label="이전 문장">◀◀</button>
+<button id="play">재생</button>
+<button id="next" aria-label="다음 문장">▶▶</button>
+<button id="stop" aria-label="정지">■</button>
+<div id="prog"><span><span id="pos">0 / 0</span> <span id="pre" style="opacity:.85;margin-left:8px"></span></span><div id="track"><div id="fill"></div></div></div>
+<div id="spd"><button id="slower" aria-label="느리게">−</button><span id="spdV">1.0배</span><button id="faster" aria-label="빠르게">＋</button></div>
+</div>
+<script>
+{
+const $=i=>document.getElementById(i);
+const S=window.speechSynthesis||null;
+const NAR='나레이션';
+const EMO={'보통':[0,0,0],'기쁨':[8,12,5],'슬픔':[-15,-10,-15],'분노':[10,4,20],'두려움':[12,15,-10],'놀람':[10,25,10],'속삭임':[-10,-5,-40],'흥분':[18,18,15],'다정':[-8,5,-5],'진지':[-8,-8,0]};
+const EMOS=Object.keys(EMO);
+const AGE={'아이':[20,5],'청년':[4,3],'중년':[-3,-3],'노인':[-12,-12],'모름':[0,0]};
+const CVOICES=['buttery','airy','glassy','rounded'];
+const CVNAME={buttery:'부드러운',airy:'가벼운',glassy:'맑은',rounded:'둥근'};
+const COLORS=['#ff6b4a','#3d7be0','#d4447a','#1f9e89','#8f5bd6','#e09a1f','#4aa3c7','#c0563a'];
+const SAMPLE=`밤이 깊어지자 골목의 가로등이 하나씩 켜졌다. 민서는 창가에 앉아 오래된 편지를 다시 펼쳤다.
+
+그때 문이 벌컥 열리며 동생 준호가 뛰어 들어왔다.
+"누나! 큰일 났어. 할아버지가 쓰러지셨대!"
+민서는 편지를 떨어뜨렸다. "뭐라고? 언제?"
+"방금 병원에서 전화 왔어." 준호의 목소리가 떨렸다.
+
+병원 복도는 조용했다. 침대에 누운 할아버지가 천천히 눈을 떴다.
+"왜들 그렇게 울상이냐." 할아버지가 웃으며 속삭였다. "나 아직 멀쩡하다."
+민서는 그제야 참았던 눈물을 흘렸다. "다행이에요, 정말 다행이에요……"`;
+const KEY='voice-novel-web-v1';
+let st={text:SAMPLE,characters:{},segments:[],voices:{},position:0,calm:true,intensity:40,speed:1,engine:'stonic',all:false,sample:true};
+let voices=[],playing=false,token=0,sel=-1,tts=null,sample=null,busy=false;
+
+function boot(saved){
+  try{Object.assign(st,saved&&saved.text!==undefined?saved:JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){}
+  if(!st.segments.length&&st.sample){Object.assign(st,simple(st.text));st.voices=assign(st.characters)}
+  // 브라우저 기본 음성(기계음)은 뺐다: 내 PC에서는 Supertonic·Qwen3, 여기(Claude 안)에서는 Claude 음성만 쓴다
+  $('engine').querySelector('[value=browser]').remove();
+  if(!HOSTED){$('engine').querySelector('[value=claude]').remove();if(st.engine!=='local'&&st.engine!=='stonic')st.engine='stonic'}
+  else{['local','stonic'].forEach(v=>$('engine').querySelector(`[value=${v}]`).remove());st.engine='claude';$('stSec').hidden=true}
+  if(DIST&&!HOSTED){$('engine').querySelector('[value=local]')?.remove();st.engine='stonic';$('localSec').hidden=true}
+  setupProviders();
+  $('calm').checked=st.calm;$('intensity').value=st.intensity;$('speed').value=st.speed;$('engine').value=st.engine;$('allLang').checked=st.all;
+  feelLabels();loadVoices();render();
+  if(st.position>0&&st.segments.length){sel=st.position;msg(`지난번에 듣던 ${st.position+1}번째 문장부터 이어 들을 수 있어요.`);selectSeg(st.position,true)}
+}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
+window.claude?.hot?.snapshot?.(()=>st);
+function msg(t){const m=$('msg');m.textContent=t||'';m.classList.toggle('show',!!t)}
+
+/* ---------- 간단 분석 (AI 없이, 이 페이지 안에서 바로) ---------- */
+const QUOTE=/[“"]([^”"]+)[”"]|‘([^’]{2,})’|「([^」]+)」|『([^』]+)』/g;
+// 말하는 동작: "민서가 말했다", "준호는 고개를 저으며 대답했다" 같은 꼴
+const SAYS='말했|말한|말하|물었|묻는|물어|외쳤|외치|소리쳤|소리치|소리를 질|고함|중얼|대답|답했|속삭|웃었|웃으며|울먹|투덜|덧붙|되물|받아쳤|입을 열|말을 이|내뱉|쏘아붙|다그쳤|타일렀|재촉|부르짖|대꾸|반문|거들|끼어들|말끝|한숨|흐느|비명|불렀';
+const SAYV=SAYS+'|했다|한다|하며|하고는|하자';
+const SUBJ='([가-힣]{1,5}(?:\\s?씨|\\s?선생님?|\\s?님)?)(?:이|가|은|는|도|께서)\\s';
+const SAY_AFTER=new RegExp('^[\\s,.]*(?:라고\\s*|하고\\s*|하며\\s*)?'+SUBJ+'[^."“”]{0,25}?(?:'+SAYV+')');
+const SAY_ANY=new RegExp(SUBJ+'[^."“”]{0,25}?(?:'+SAYS+')','g');
+const SUBJ_HEAD=new RegExp('^'+SUBJ);
+// 이름이 아닌 말(대명사, 신체, 흔한 명사)
+const NOTNAME=new Set('그 그녀 그들 그것 이것 저것 이 저 우리 너 너희 당신 자기 사람 누군가 누구 아무도 모두 다들 둘 셋 상대 상대방 녀석 남자 여자 목소리 소리 말 대답 질문 눈 손 발 입 얼굴 고개 표정 마음 시간 하늘 바람 문 이야기 분위기 침묵 순간 그때 이때 오늘 내일 어제 지금 정말 진짜 그건 이건 저건 무엇 뭐 아이들 사람들 것 거 때 일 곳 수 듯 생각 기분 마지막 처음 하나 한 숨 미소 웃음 눈물 대화 주위 사방 모습 몸 머리 가슴 심장 다리 팔 등 뒤 앞 옆 위 아래 안 밖'.split(' '));
+const PRON=/^(그|그녀|그는|그가)$/;
+const normName=n=>{n=n.replace(/\s+/g,' ').trim().replace(/([가-힣])씨$/,'$1 씨');if(n==='내'||n==='나')return'나';if(/^(누군|누구|누군가)$/.test(n))return'단역';return n};
+const isName=n=>!!n&&!NOTNAME.has(n)&&!/^(그|이|저)[가-힣]?$/.test(n)&&n.length<=7;
+// 감정: 대사 앞뒤 서술(가장 믿을 만함) → 대사 속 말투 → 문장부호 순서로 본다
+const EW=[
+  ['속삭임',['속삭','귓속말','나직','작은 목소리','소곤','숨죽','목소리를 낮']],
+  ['분노',['소리쳤','소리치','고함','버럭','화를','화가','노려','쏘아붙','이를 악','다그쳤','언성','짜증','씩씩','분노','으르렁','혀를 차','혀를 찼','호통','윽박','성난','성을 내']],
+  ['슬픔',['울먹','눈물','흐느','울었','울며','서글','한숨','쓸쓸','힘없이','침울','슬프','슬픈','목이 메','젖은 목소리','애달']],
+  ['두려움',['겁에','두려','무서','떨며','떨리는','떨렸','떨린','질린','덜덜','창백','겁먹','움찔','공포','식은땀']],
+  ['놀람',['놀라','깜짝','화들짝','휘둥그','경악','소스라','눈이 커','놀란']],
+  ['기쁨',['웃으며','웃었','기뻐','기쁜','환하게','미소','활짝','깔깔','키득','반가','웃음을 터','신나게']],
+  ['다정','다정 부드럽게 따뜻하게 상냥 달래 쓰다듬 다독 살갑'.split(' ')],
+  ['진지','진지 단호 낮은 목소리 굳은 얼굴 엄숙 차갑게 담담 무겁게 냉정'.split(' ')],
+  ['흥분',['신이 나','들뜬','흥분','들떠','신난']]
+];
+const LW=[['분노',/젠장|닥쳐|감히|이 자식|이놈|빌어먹|꺼져/],['두려움',/살려|제발|무서워|싫어!/],['놀람',/^(뭐|뭐라고|세상에|설마|어머|헉|어\?|정말\?)/],['기쁨',/하하|호호|야호|만세|고마워|좋아!/],['슬픔',/미안해|흑|보고 싶/]];
+const kw=(t,ws)=>ws.some(w=>t.includes(w));
+function guess(line,after='',before=''){
+  for(const[e,ws]of EW)if(kw(after,ws))return e;
+  for(const[e,ws]of EW)if(kw(before,ws))return e;
+  for(const[e,re]of LW)if(re.test(line))return e;
+  if(/[?？][!！]|[!！][?？]/.test(line))return'놀람';
+  if(/[!！]{2,}/.test(line))return'흥분';
+  if(/[!！]/.test(line))return line.length<12?'흥분':'보통';
+  if(/(…|\.\.\.)\s*$/.test(line)&&line.length>4)return'슬픔';
+  return'보통';
+}
+// 서술은 차분하게 두고, 아주 뚜렷한 장면만 감정을 준다
+const NW=[['두려움',/비명|피가|피를|죽었|죽은|폭발|쾅|총성|칼날|숨이 막|심장이 (?:터|쿵|덜컥)|도망|공포/],['슬픔',/눈물|장례|흐느|오열|무덤|이별/]];
+const narEmo=s=>{for(const[e,re]of NW)if(re.test(s))return e;return'보통'};
+const ROLE=[[/할아버지|노인|영감|할아범/,'남','노인'],[/할머니|노파|할멈/,'여','노인'],[/아저씨|형님|형|오빠|아빠|아버지|삼촌|소년|청년|사내|왕자|신부님/,'남',''],[/아주머니|아줌마|언니|누나|엄마|어머니|이모|고모|소녀|아가씨|공주|여왕|부인/,'여',''],[/아이|꼬마|아기/,'모름','아이']];
+function hint(name){for(const[re,g,a]of ROLE)if(re.test(name))return{gender:g,age:a||(/소년|소녀/.test(name)?'아이':'모름')};return{gender:'모름',age:'모름'}}
+const sents=t=>(t.match(/[^.!?…。]+[.!?…。]*\s*|[.!?…。]+\s*/g)||[]).map(s=>s.trim()).filter(Boolean);
+function simple(text){
+  const paras=text.replace(/\r/g,'').split('\n');
+  // 1) 미리 훑어서 말하는 인물 이름을 모은다
+  const cnt={};
+  for(const m of text.matchAll(SAY_ANY)){const n=normName(m[1]);if(isName(n)&&!PRON.test(n))cnt[n]=(cnt[n]||0)+1}
+  const known=new Set(Object.keys(cnt));
+  // 대사 안에서 불린 이름(민서야, 강 씨)이 서술에서 주어로도 나오면 인물로 본다
+  const seenV=new Set();for(const q of text.matchAll(QUOTE)){const l=q.slice(1).find(Boolean);for(const c of l.matchAll(/([가-힣]{1,3})\s?(씨|님)|([가-힣]{2,3})(?:아|야)[,!?…\s]/g)){const n=c[1]?c[1]+' '+c[2]:c[3];if(isName(n)&&!seenV.has(n)&&seenV.add(n)&&new RegExp(n.replace(' ','\\s?')+'(?:이|가|은|는|도)\\s').test(text))known.add(normName(n))}}
+  {const near={},tot={};paras.forEach(p=>{const hasQ=/[“"‘「『]/.test(p);for(const m of (' '+p+' ').matchAll(new RegExp('(?:\\s)'+SUBJ+'|([가-힣]{1,5})의\\s(?:목소리|말투)','g'))){const n=normName(m[1]||m[2]);if(!isName(n)||PRON.test(n)||n.length<2)continue;tot[n]=(tot[n]||0)+1;if(hasQ)near[n]=(near[n]||0)+1}});
+   for(const n in tot)if(tot[n]>=2&&near[n])known.add(n)}
+  const okSubj=n=>known.has(n)||(isName(n)&&(ROLE.some(([re])=>re.test(n))||/ 씨$|님$|선생/.test(n)||/^(반장|감독|사장|대장|선배|후배|부장|과장|팀장|교수|의사|경찰|병사|군인|기사|노인|주인)/.test(n)));
+  // 서술 한 문장에서 주어(인물)를 찾는다: "준호의 목소리가 떨렸다" → 준호, "그때 동생 준호가 뛰어 들어왔다" → 준호
+  const SUBJ_ALL=new RegExp('(?:^|\\s)'+SUBJ,'g');
+  const subjOf=s=>{s=String(s||'').trim();if(!s)return null;
+    const v=s.match(/([가-힣]{1,5})의\s(?:목소리|말|대답|외침|음성|말투)/);if(v){const n=normName(v[1]);if(okSubj(n))return n}
+    let last=null;for(const m of (s+' ').matchAll(SUBJ_ALL)){const n=normName(m[1]);if(okSubj(n)){last=n;break}}return last};
+  const segs=[],chars={},recent=[];let unk=0,gap=9,lastQuotePara=-1,lastSp=null;
+  const other=(not)=>{for(let i=recent.length-1;i>=0;i--)if(recent[i]!==lastSp&&!not.has(recent[i]))return recent[i];return null};
+  paras.forEach((p,pi)=>{
+    if(!p.trim())return;let pos=0;
+    for(const m of p.matchAll(QUOTE)){
+      const before=p.slice(pos,m.index);
+      sents(before).forEach(s=>{segs.push({speaker:NAR,emotion:narEmo(s),text:s});gap++});
+      const line=m.slice(1).find(Boolean).trim(),end=m.index+m[0].length;let after=p.slice(end,end+60);
+      if(!after.trim()){const np=paras.slice(pi+1).find(x=>x.trim());if(np&&SAY_AFTER.test(np.slice(0,60)))after=np.slice(0,60)}  // 대사 다음 줄의 "반장이 소리쳤다."
+      // 대사 안에서 불린 이름(민서야, 강 씨)은 듣는 사람이라 화자에서 뺀다
+      const called=new Set();for(const c of line.matchAll(/([가-힣]{1,4})(?:아|야|씨|님|선생님)?[,!?…\s]/g)){const n=normName(c[1]+(/^\s?씨/.test(line.slice(c.index+c[1].length))?' 씨':''));if(okSubj(n))called.add(n)}
+      let who=null,mm;
+      if((mm=after.match(SAY_AFTER))){const n=normName(mm[1]);if(isName(n)&&!called.has(n))who=n;else if(PRON.test(n))who='?'}
+      if(!who){const bs=sents(before),L=segs.length,lastB=bs[bs.length-1]||(L&&segs[L-1].speaker===NAR&&!(L>1&&segs[L-2].speaker!==NAR)?segs[L-1].text:'');  // 앞 대사의 "누가 말했다" 줄은 빼고
+        if((mm=lastB.match(new RegExp(SUBJ+'[^."“”]{0,25}?(?:'+SAYV+')')))){const n=normName(mm[1]);if(isName(n)&&!called.has(n))who=n}
+        if(!who){const n=subjOf(lastB);if(n&&!called.has(n))who=n}       // 민서가 고개를 들었다. "왜?"
+        if(!who){const n=subjOf(after);if(n&&!called.has(n))who=n}        // "가자." 민서가 앞장섰다.
+      }
+      if(who==='?')who=null;
+      if(!who&&lastQuotePara===pi&&lastSp)who=lastSp;                        // 같은 문단에서 말이 이어지면 같은 사람
+      if(!who&&gap<=2&&recent.length){who=other(called)}                    // 주고받는 대화: 방금 말한 사람의 상대
+      if(!who)who='인물'+'AB'[unk++%2];
+      chars[who]=chars[who]||hint(who);
+      segs.push({speaker:who,emotion:guess(line,after,before.slice(-50)),text:line});
+      if(recent[recent.length-1]!==who){recent.push(who);if(recent.length>6)recent.shift()}
+      lastSp=who;lastQuotePara=pi;gap=0;pos=end;
+    }
+    sents(p.slice(pos)).forEach(s=>{segs.push({speaker:NAR,emotion:narEmo(s),text:s});gap++});
+  });
+  return{characters:chars,segments:segs};
+}
+
+/* ---------- Claude 분석 (페이지 안에서, 키 없이) ---------- */
+// 빠른 분석: 문장 나누기는 이 페이지가 하고, AI는 각 문장 번호에 화자와 감정만 붙인다 (원문을 다시 쓰지 않아 훨씬 빠르다).
+const RULES=`당신은 한국어 오디오북 연출가입니다. 번호가 붙은 소설 문장 목록을 받습니다.
+각 줄은 "번호|종류|문장" 형식이고, 종류는 "대사"(따옴표 안의 말) 또는 "서술"입니다.
+답은 짧게, labels에 다음 줄만 넣습니다:
+1) 모든 "대사" 줄: s에 그 말을 한 인물 이름, e에 감정.
+2) "서술" 줄은 감정이 뚜렷할 때만(긴박, 슬픔 등): s는 "${NAR}", e에 감정. 평범한 서술 줄은 넣지 않습니다.
+- 감정(e)은 다음 중 하나: ${EMOS.join(', ')}.
+- 같은 인물은 언제나 같은 이름으로 씁니다. 이미 알려진 인물 목록이 주어지면 그 이름을 그대로 씁니다.
+- 이름을 붙이는 인물은 꼭 필요한 주요 인물로 줄입니다. 한두 마디만 하는 지나가는 인물은 모두 "단역"으로 씁니다.
+- 화자는 "말하는 사람"입니다. 대사 안에서 불리는 사람(예: "어이, 강 씨!"의 강 씨)은 듣는 사람이지 화자가 아닙니다.
+- 이름이 나오지 않는 화자는 문맥에서 역할이나 특징으로 이름을 붙입니다(예: 반장, 감독관, 노인, 소녀, 군인1). "사람", "누군가", "인물", "남자", "여자", "화자"처럼 뭉뚱그린 이름은 쓰지 않습니다.
+- 앞뒤 서술(누가 소리쳤다, 누가 대답했다 등)과 대화의 흐름(주고받는 순서)으로 화자를 판단합니다.
+- "참고" 줄은 앞부분 문맥일 뿐이니 labels에 넣지 않습니다.
+- characters에는 이 목록에서 대사가 있는 인물만 넣고, gender는 남/여/모름, age는 아이/청년/중년/노인/모름 중에서 고릅니다.
+- 문장을 다시 쓰지 않고, 설명도 붙이지 않습니다.
+JSON 하나만 답합니다: {"characters":[{"name":"","gender":"","age":""}],"labels":[{"i":0,"s":"","e":""}]}`;
+function chunks(text,size=3000){const out=[];let buf=[],n=0;for(const p of text.replace(/\r/g,'').split('\n')){if(n+p.length>size&&buf.length){out.push(buf.join('\n'));buf=[];n=0}buf.push(p);n+=p.length+1}if(buf.join('').trim())out.push(buf.join('\n'));return out}
+const SCHEMA={type:'object',additionalProperties:false,required:['characters','labels'],properties:{
+  characters:{type:'array',items:{type:'object',additionalProperties:false,required:['name','gender','age'],properties:{name:{type:'string'},gender:{type:'string',enum:['남','여','모름']},age:{type:'string',enum:['아이','청년','중년','노인','모름']}}}},
+  labels:{type:'array',items:{type:'object',additionalProperties:false,required:['i','s','e'],properties:{i:{type:'integer'},s:{type:'string'},e:{type:'string',enum:EMOS}}}}}};
+const PROV={
+  gemini:{label:'Gemini (무료)',model:'gemini-3.8-flash',note:'aistudio.google.com에서 구글 계정으로 무료 키 발급'},
+  openrouter:{label:'OpenRouter (무료 모델)',model:'openrouter/free',note:'openrouter.ai에서 무료 가입 후 키 발급. 기본값은 지금 쓸 수 있는 무료 모델을 자동으로 고름. 무료는 하루 50번까지'},
+  ollama:{label:'Ollama · Qwen (내 PC, 무료)',model:'qwen3:8b',nokey:true,note:'내 PC에서 직접 돌림. ollama.com에서 설치 후 ‘ollama pull qwen3:8b’. 키 필요 없음'},
+  claude:{label:'Claude (유료)',model:'claude-opus-5-5',note:'platform.claude.com'},
+  gpt:{label:'GPT (유료)',model:'gpt-6.3-astra',note:'platform.openai.com'}
+};
+const PARALLEL={ollama:2};
+// 목소리를 구별할 수 있도록 인물 수를 제한: 나레이션 + 인물 9명(대사가 많은 8명 + 나머지는 '단역')
+const MAX_CAST=9,EXTRA='단역';
+function limitCast(segs,chars){
+  const cnt={};segs.forEach(s=>{if(s.speaker!==NAR)cnt[s.speaker]=(cnt[s.speaker]||0)+1});
+  const names=Object.keys(cnt);if(names.length<=MAX_CAST)return segs;
+  const keep=new Set(names.sort((a,b)=>cnt[b]-cnt[a]).filter(n=>n!==EXTRA).slice(0,MAX_CAST-1));
+  chars[EXTRA]=chars[EXTRA]||{gender:'모름',age:'모름'};
+  return segs.map(s=>s.speaker===NAR||keep.has(s.speaker)?s:{...s,speaker:EXTRA});
+}
+const GENERIC=/^(사람|누군가|누구|인물|화자|남자|여자|모름|알 수 없음|unknown|\?)$/i;
+const HOSTED=!!(window.claude&&window.claude.use);
+const APP_VERSION='1.0.0';  // 새 버전을 낼 때 이 숫자를 올리고 변경내역.txt에 적어요
+document.getElementById('appVer').textContent='v'+APP_VERSION;
+const DIST=false;  // 배포판: Supertonic 3 음성만 (build_dist.py가 true로 바꿈)
+const KKEY='voice-novel-keys-v1';
+let keys={};try{keys=JSON.parse(localStorage.getItem(KKEY)||'{}')}catch(e){}
+const saveKeys=()=>{try{localStorage.setItem(KKEY,JSON.stringify(keys))}catch(e){}};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+// 분석 중지: 진행 중인 요청을 끊고, 이후 결과는 버린다
+let aiCtrl=null,aiJob=0,aiTick=null;
+function cancelAI(quiet){if(!busy)return;aiJob++;try{aiCtrl&&aiCtrl.abort()}catch(e){}clearInterval(aiTick);busy=false;$('aiBtn').textContent='AI 분석';$('aiBtn').classList.add('main');if(!quiet)msg('AI 분석을 멈췄어요. 이미 분석된 앞부분은 그대로 남아 있어요.')}
+const BUSY_CODES=[429,500,502,503,504,529];
+// 서버가 바쁠 때(과부하·일시 오류)는 잠시 기다렸다 최대 3번 다시 시도한다
+async function postJSON(url,headers,body,label){
+  const waits=[3000,8000,15000];
+  for(let a=0;;a++){
+    let r,j={};
+    if(aiCtrl&&aiCtrl.signal.aborted)throw{code:'aborted'};
+    try{r=await fetch(url,{method:'POST',headers:{'content-type':'application/json',...headers},body:JSON.stringify(body),signal:aiCtrl?aiCtrl.signal:undefined});j=await r.json().catch(()=>({}))}
+    catch(e){if(aiCtrl&&aiCtrl.signal.aborted)throw{code:'aborted'};if(a<waits.length){msg(`${label||''} 연결이 끊겨서 다시 시도해요… (${a+1}/3)`);await sleep(waits[a]);continue}throw new Error('인터넷 연결을 확인해 주세요.')}
+    if(r.ok)return j;
+    const text=(j.error&&(j.error.message||j.error))||('HTTP '+r.status);
+    if(BUSY_CODES.includes(r.status)&&a<waits.length){msg(`${label||''} 서버가 바빠서 ${waits[a]/1000}초 뒤 다시 시도해요… (${a+1}/3)`);await sleep(waits[a]);continue}
+    const err=new Error(String(text));err.status=r.status;err.busy=BUSY_CODES.includes(r.status);throw err;
+  }
+}
+async function getJSON(url,headers){
+  const r=await fetch(url,{headers});const j=await r.json().catch(()=>({}));
+  if(!r.ok){const err=new Error((j.error&&(j.error.message||j.error))||('HTTP '+r.status));err.status=r.status;throw err}
+  return j;
+}
+// 기본 모델이 계속 바쁘면 넘어갈 모델
+const BACKUP={claude:['claude-sonnet-5-5'],gemini:['gemini-3.6-flash','gemini-3.5-flash-lite','gemini-3.1-flash-lite'],gpt:[],openrouter:[],ollama:[]};
+// 답에 ```json 같은 군더더기가 붙어도 JSON만 꺼낸다
+function parseJSON(s){s=String(s||'').trim().replace(/^```(?:json)?\s*/i,'').replace(/```\s*$/,'');try{return JSON.parse(s)}catch(e){const a=s.indexOf('{'),b=s.lastIndexOf('}');if(a>=0&&b>a)return JSON.parse(s.slice(a,b+1));throw new Error('AI 답을 읽지 못했어요. 다른 모델로 해 보세요.')}}
+// 키 연결 테스트: 모델 목록만 받아 보므로 비용이 들지 않는다
+const TEST={
+  claude:key=>getJSON('https://api.anthropic.com/v1/models?limit=100',{'x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'}).then(j=>(j.data||[]).map(m=>m.id)),
+  gemini:key=>getJSON('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000',{'x-goog-api-key':key}).then(j=>(j.models||[]).map(m=>String(m.name).replace(/^models\//,''))),
+  gpt:key=>getJSON('https://api.openai.com/v1/models',{Authorization:'Bearer '+key}).then(j=>(j.data||[]).map(m=>m.id)),
+  openrouter:async key=>{const h={Authorization:'Bearer '+key};await getJSON('https://openrouter.ai/api/v1/key',h).catch(e=>{if(e.status===404)return getJSON('https://openrouter.ai/api/v1/auth/key',h);throw e});const j=await getJSON('https://openrouter.ai/api/v1/models',{});return['openrouter/free',...(j.data||[]).map(m=>m.id)]},
+  ollama:()=>getJSON('http://localhost:11434/api/tags',{}).then(j=>(j.models||[]).flatMap(m=>[m.name,String(m.name).replace(/:latest$/,'')]))
+};
+const noThink={};
+const CALL={
+  async claude(user,key,model){
+    const j=await postJSON('https://api.anthropic.com/v1/messages',{'x-api-key':key,'anthropic-version':'2023-06-01','anthropic-beta':'server-side-fallback-2026-07-01','anthropic-dangerous-direct-browser-access':'true'},
+      {model,max_tokens:16000,fallbacks:'default',thinking:{type:'adaptive'},output_config:{effort:'low',format:{type:'json_schema',schema:SCHEMA}},system:RULES,messages:[{role:'user',content:user}]},'Claude');
+    if(j.stop_reason==='refusal')throw new Error('Claude가 이 부분의 분석을 거절했어요.');
+    if(j.stop_reason==='max_tokens')throw new Error('결과가 너무 길어요.');
+    return j.content.filter(b=>b.type==='text').map(b=>b.text).join('');
+  },
+  async gemini(user,key,model){
+    const url=`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+    const gen={responseMimeType:'application/json',responseJsonSchema:SCHEMA,maxOutputTokens:65536};
+    const body=think=>({systemInstruction:{parts:[{text:RULES}]},contents:[{role:'user',parts:[{text:user}]}],generationConfig:think?{...gen,thinkingConfig:{thinkingLevel:'low'}}:gen});
+    let j;
+    // 생각을 짧게 하면 훨씬 빨라진다. 이 설정을 모르는 모델이면 빼고 다시 보낸다.
+    try{j=await postJSON(url,{'x-goog-api-key':key},body(noThink[model]!==true),'Gemini')}
+    catch(e){if(e.status===400&&/think/i.test(e.message)&&!noThink[model]){noThink[model]=true;j=await postJSON(url,{'x-goog-api-key':key},body(false),'Gemini')}else throw e}
+    const tx=(j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('');
+    if(!tx)throw new Error('Gemini가 결과를 돌려주지 않았어요.');
+    return tx;
+  },
+  async gpt(user,key,model){
+    const j=await postJSON('https://api.openai.com/v1/responses',{Authorization:'Bearer '+key},
+      {model,instructions:RULES,input:user,max_output_tokens:64000,reasoning:{effort:'low'},text:{format:{type:'json_schema',name:'novel_segments',schema:SCHEMA,strict:true}}},'GPT');
+    if(j.status==='incomplete')throw new Error('결과가 너무 길거나 중간에 끊겼어요.');
+    const tx=(j.output||[]).flatMap(o=>o.content||[]).filter(c=>c.type==='output_text').map(c=>c.text).join('');
+    if(!tx)throw new Error('GPT가 이 부분의 분석을 거절했어요.');
+    return tx;
+  },
+  async openrouter(user,key,model){
+    const url='https://openrouter.ai/api/v1/chat/completions',h={Authorization:'Bearer '+key,'X-Title':'Voice Novel Reader'};
+    const base={model,messages:[{role:'system',content:RULES},{role:'user',content:user}],max_tokens:16000};
+    let j;
+    // 무료 모델 중에는 형식 지정(json_schema)을 모르는 것도 있어서, 안 되면 일반 JSON으로 다시 요청한다
+    try{j=await postJSON(url,h,{...base,response_format:{type:'json_schema',json_schema:{name:'labels',strict:true,schema:SCHEMA}}},'OpenRouter')}
+    catch(e){if(e.status===400||e.status===404)j=await postJSON(url,h,{...base,response_format:{type:'json_object'}},'OpenRouter');else throw e}
+    const tx=j.choices?.[0]?.message?.content;
+    if(!tx)throw new Error(j.error?.message||'무료 모델이 답을 주지 않았어요. 잠시 뒤 다시 해 보세요.');
+    return tx;
+  },
+  async ollama(user,key,model){
+    let j;
+    try{j=await postJSON('http://localhost:11434/api/chat',{},{model,stream:false,format:SCHEMA,think:false,keep_alive:'30m',options:{temperature:0,num_ctx:16384,num_predict:4096},messages:[{role:'system',content:RULES},{role:'user',content:user}]},'Ollama')}
+    catch(e){if(/fetch|연결/.test(e.message))throw new Error('Ollama에 연결하지 못했어요. Ollama가 켜져 있는지, OLLAMA_ORIGINS 설정을 했는지 확인해 주세요.');throw e}
+    return j.message?.content||'';
+  }
+};
+function setupProviders(){
+  const s=$('provider');s.innerHTML='';
+  const opts=HOSTED?[['hosted','Claude (키 없이)']]:Object.entries(PROV).map(([k,v])=>[k,v.label]);
+  opts.forEach(([v,l])=>{const o=document.createElement('option');o.value=v;o.textContent=l;s.append(o)});
+  if(opts.some(o=>o[0]===keys.provider))s.value=keys.provider;
+  const pn=()=>{const o=s.options[s.selectedIndex];$('provNote').textContent=o?`분석 AI: ${o.textContent} · 바꾸려면 ⚙ 설정`:''};pn();
+  s.onchange=()=>{keys.provider=s.value;saveKeys();pn()};
+  $('keyBox').hidden=HOSTED;$('localSec').hidden=HOSTED||DIST;
+  if(HOSTED)return;
+  const box=$('keys');box.textContent='';
+  Object.entries(PROV).forEach(([k,v])=>{
+    const row=document.createElement('div');row.style.cssText='display:grid;gap:4px;margin-bottom:10px';
+    const l=document.createElement('label');l.textContent=v.label;l.style.fontWeight='600';l.htmlFor='key_'+k;
+    const i=document.createElement('input');i.type='password';i.id='key_'+k;i.placeholder='API 키';i.value=keys[k]||'';i.autocomplete='off';if(v.nokey)i.hidden=true;
+    const nt=document.createElement('span');nt.className='note';nt.style.margin='0';nt.textContent=v.note||'';
+    const m=document.createElement('input');m.id='model_'+k;m.placeholder='모델 (기본: '+v.model+')';m.value=keys[k+'_model']||'';
+    [i,m].forEach(x=>{x.style.cssText='font:inherit;font-size:16px;min-height:40px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 10px';});
+    i.onchange=()=>{keys[k]=i.value.trim();saveKeys()};m.onchange=()=>{keys[k+'_model']=m.value.trim();saveKeys()};
+    const tb=document.createElement('button');tb.textContent='연결 테스트';tb.style.minHeight='38px';
+    const res=document.createElement('span');res.className='note';res.style.margin='0';res.setAttribute('role','status');
+    tb.onclick=async()=>{
+      keys[k]=i.value.trim();keys[k+'_model']=m.value.trim();saveKeys();
+      if(!keys[k]&&!v.nokey){res.textContent='키를 먼저 넣어 주세요.';return}
+      tb.disabled=true;res.textContent='확인하는 중…';
+      try{
+        const ids=await TEST[k](keys[k]);const model=keys[k+'_model']||v.model;
+        res.textContent=ids.includes(model)?`연결됐어요. ${model} 모델을 쓸 수 있어요.`:`키는 맞아요. 다만 ${model} 모델이 목록에 없어요. 모델 이름을 확인해 주세요.`;
+      }catch(e){res.textContent=v.nokey?'Ollama에 연결하지 못했어요. Ollama를 켜고, 아래 안내대로 OLLAMA_ORIGINS를 설정해 주세요.':e.status===401||e.status===403||e.status===400?'키가 맞지 않아요. 다시 확인해 주세요.':`연결하지 못했어요: ${e.message}`}
+      finally{tb.disabled=false}
+    };
+    row.append(l,nt,i,m,tb,res);box.append(row);
+  });
+}
+async function analyzeAI(){
+  if(busy){cancelAI();return}
+  aiCtrl=new AbortController();if(!st.text.trim()){msg('먼저 글을 넣어 주세요.');return}
+  const prov=$('provider').value;let call,label;
+  if(prov==='hosted'){
+    sample=sample||await window.claude.use('sample').catch(()=>null);
+    if(!sample){msg('여기서는 Claude 분석을 쓸 수 없어요. 간단 분석을 써 주세요.');return}
+    call=async user=>JSON.stringify(await sample.json(user,{modelTier:'default',signal:aiCtrl.signal}));label='Claude';
+  }else{
+    const key=keys[prov];label=PROV[prov].label.replace(/ \(.*\)/,'');
+    if(!key&&!PROV[prov].nokey){msg(`${label} API 키를 오른쪽 ‘AI 분석 키’에 먼저 넣어 주세요.`);$('key_'+prov)?.focus();return}
+    const models=[keys[prov+'_model']||PROV[prov].model,...BACKUP[prov]].filter((x,i,a)=>a.indexOf(x)===i);
+    let cur=0;
+    call=async user=>{
+      for(;;){
+        try{return await CALL[prov](user,key,models[cur])}
+        catch(e){
+          if(e.busy&&cur<models.length-1){cur++;msg(`${models[cur-1]} 모델이 계속 바빠서 ${models[cur]} 모델로 바꿔서 분석해요…`);await sleep(1500);continue}
+          if(e.busy)e.message=`서버가 계속 바빠요. 키 연결은 정상이에요. 몇 분 뒤에 다시 눌러 주세요. (${e.message})`;
+          throw e;
+        }
+      }
+    };
+  }
+  stop();busy=true;const myJob=++aiJob,live=()=>myJob===aiJob;$('aiBtn').textContent='분석 중지';$('aiBtn').classList.remove('main');
+  // 문장은 이 페이지에서 나누고(간단 분석과 같은 방식), AI는 번호마다 화자·감정만 붙인다.
+  const base=simple(st.text).segments.map(s=>({...s,quote:s.speaker!==NAR}));
+  const parts=[];{let cur=[],n=0;base.forEach((s,i)=>{if(n+s.text.length>6000&&cur.length){parts.push(cur);cur=[];n=0}cur.push(i);n+=s.text.length+8});if(cur.length)parts.push(cur)}
+  const chars={},results=new Array(parts.length),t0=Date.now();
+  const head=prov==='hosted'?RULES+'\n\n':'';
+  let done=0,failed=null,started=false,tFirst=0;
+  const status=()=>{
+    const now=Date.now(),sec=Math.round((now-t0)/1000);
+    // 첫 부분은 모델을 불러오는 시간이 섞여 있어서, 두 번째부터의 속도로 남은 시간을 계산한다
+    const per=done>1&&tFirst?(now-tFirst)/1000/(done-1):done?sec/done:0,par=Math.min(PARALLEL[prov]||3,Math.max(1,parts.length-done));
+    const left=done?Math.round(per*(parts.length-done)/(done>1?1:par)):null;
+    msg(`${label} 분석 중… ${done}/${parts.length} 부분 (${Math.round(done/parts.length*100)}%) · ${sec}초 지남`+(left!==null&&done<parts.length?` · 약 ${left<60?left+'초':Math.ceil(left/60)+'분'} 남음`:'')+(done?' · 분석된 앞부분은 지금 들을 수 있어요':''));
+  };
+  const one=async c=>{
+    const known=JSON.stringify(Object.entries(chars).map(([name,v])=>({name,...v})));
+    // 서술은 문맥 파악에 필요한 앞부분만 보내서 읽는 시간을 줄인다. 대사는 전부 보낸다.
+    const fmt=i=>{const b=base[i];let x=b.text.replace(/[|\n]/g,' ');if(!b.quote&&x.length>90)x=x.slice(0,90)+'…';return`${i}|${b.quote?'대사':'서술'}|${x}`};
+    const prev=parts[c][0]>0?base.slice(Math.max(0,parts[c][0]-4),parts[c][0]).map(b=>`참고|${b.quote?'대사':'서술'}|${b.text.replace(/[|\n]/g,' ').slice(0,90)}`).join('\n')+'\n':'';
+    const lines=prev+parts[c].map(fmt).join('\n');
+    const raw=await call(`${head}이미 알려진 인물: ${known}\n\n<문장 목록>\n${lines}\n</문장 목록>`);
+    if(!live())throw{code:'aborted'};const r=parseJSON(raw);
+    (r.characters||[]).forEach(x=>{if(x&&x.name&&!chars[x.name])chars[x.name]={gender:x.gender||'모름',age:x.age||'모름'}});
+    const lab={};(r.labels||[]).forEach(l=>{if(l&&Number.isInteger(+l.i))lab[+l.i]=l});
+    results[c]=parts[c].map(i=>{const b=base[i],l=lab[i];
+      if(!l)return b.quote?{speaker:b.speaker,emotion:b.emotion,text:b.text}:{speaker:NAR,emotion:'보통',text:b.text};
+      let sp=String(l.s||l.speaker||'').trim();const em=l.e||l.emotion;if(GENERIC.test(sp))sp='이름 모를 인물';
+      return{speaker:b.quote?(sp&&sp!==NAR?sp:b.speaker):NAR,emotion:EMOS.includes(em)?em:'보통',text:b.text}});
+    done++;if(done===1)tFirst=Date.now();publish();status();
+  };
+  // 앞에서부터 끊김 없이 끝난 부분까지 화면에 반영
+  const publish=()=>{
+    if(!live())return;
+    let segs=[];for(const r of results){if(!r)break;segs.push(...r)}
+    if(!segs.length)return;
+    segs=limitCast(segs,chars);
+    if(!started){started=true;st.position=0;st.voices={};sel=-1}
+    st.characters={};segs.forEach(s=>{if(s.speaker!==NAR&&chars[s.speaker])st.characters[s.speaker]=chars[s.speaker]});segs.forEach(s=>{if(s.speaker!==NAR&&!st.characters[s.speaker])st.characters[s.speaker]={gender:'모름',age:'모름'}});
+    st.segments=segs;st.sample=false;st.voices=assign(st.characters,st.voices);save();render();
+  };
+  status();clearInterval(aiTick);aiTick=setInterval(()=>{if(live())status()},1000);
+  try{
+    await one(0);
+    let next=1;
+    const worker=async()=>{while(next<parts.length&&!failed&&live()){const i=next++;try{await one(i)}catch(e){failed=failed||e}}};
+    await Promise.all(Array.from({length:PARALLEL[prov]||3},worker));
+    if(failed)throw failed;
+    if(!live())return;
+    const sec=Math.round((Date.now()-t0)/1000);
+    msg(`${label} 분석 완료 (${sec}초): ${st.segments.length}구간, 인물 ${Object.keys(st.characters).length}명. 재생을 눌러 보세요.`);
+  }catch(e){
+    if(!live()||(e&&e.code==='aborted'))return;
+    const okUpTo=results.findIndex(r=>!r);const part=okUpTo>0?` 앞의 ${okUpTo}/${parts.length} 부분은 분석돼서 들을 수 있어요.`:'';
+    msg((e&&e.code==='not_granted'?'Claude 분석 사용이 허용되지 않았어요. 간단 분석을 써 주세요.':e&&e.code==='rate_limited'?'잠시 사용량이 많아요. 조금 뒤에 다시 눌러 주세요.':`${label} 분석에 실패했어요: ${e&&e.message?e.message:'다시 눌러 주세요.'}`)+part);
+  }finally{if(live()){clearInterval(aiTick);busy=false;$('aiBtn').textContent='AI 분석';$('aiBtn').classList.add('main')}}
+}
+function applyAnalysis(res,label){
+  st.characters=res.characters;st.segments=limitCast(res.segments,st.characters);
+  st.segments.forEach(s=>{if(s.speaker!==NAR&&!st.characters[s.speaker])st.characters[s.speaker]={gender:'모름',age:'모름'}});
+  st.voices=assign(st.characters);st.position=0;st.sample=false;sel=-1;save();render();
+  lWarmUp();msg(`${label} 완료: ${st.segments.length}구간, 인물 ${Object.keys(st.characters).length}명. 재생을 눌러 보세요.`);
+}
+
+/* ---------- 목소리 ---------- */
+const isMale=v=>/injoon|hyunsu|bongjin|gookmin|andrew|brian|florian|remy|giuseppe|william|guy|male|남/i.test(v.name);
+// 자연 음성(엣지의 'Natural'·온라인 음성)인지. 윈도우 기본 음성(Heami 등)은 기계음이 심하다.
+const isNatural=v=>/natural|online|neural/i.test(v.name)||(v.localService===false&&!/google/i.test(v.name));
+const naturalKo=()=>voices.filter(v=>/^ko/i.test(v.lang)&&isNatural(v));
+function pools(){
+  let ko=voices.filter(v=>/^ko/i.test(v.lang)),multi=voices.filter(v=>!/^ko/i.test(v.lang)&&/multilingual/i.test(v.name));
+  // 자연 음성이 있으면 기계음 음성은 아예 쓰지 않는다
+  if(ko.some(isNatural)){ko=ko.filter(isNatural);multi=multi.filter(isNatural)}
+  const base=ko.length?ko:voices;
+  const m=[...base.filter(isMale),...multi.filter(isMale)],f=[...base.filter(v=>!isMale(v)),...multi.filter(v=>!isMale(v))];
+  return{m:m.length?m:base,f:f.length?f:base,base};
+}
+function assign(chars,keep){
+  const out=Object.assign({},keep||{}),P=pools(),used={};
+  if(!out[NAR]){const nar=P.base.find(v=>/injoon/i.test(v.name))||P.m[0]||P.base[0];out[NAR]={voice:nar?nar.voiceURI:'',cvoice:'rounded',pitch:0,rate:0}}
+  Object.values(out).forEach(v=>{used[v.voice]=(used[v.voice]||0)+1});
+  let ci=1;
+  for(const[name,info]of Object.entries(chars)){
+    if(out[name])continue;
+    const pool=info.gender==='여'?P.f:info.gender==='남'?P.m:[...P.m,...P.f];
+    let best=pool[0];pool.forEach(v=>{if((used[v.voiceURI]||0)<(used[best.voiceURI]||0))best=v});
+    const n=best?(used[best.voiceURI]||0):0;if(best)used[best.voiceURI]=n+1;
+    const[dp,dr]=AGE[info.age]||[0,0];
+    out[name]={lvoice:'',svoice:'',voice:best?best.voiceURI:'',cvoice:info.gender==='여'?['airy','glassy'][ci%2]:info.gender==='남'?['buttery','rounded'][ci%2]:CVOICES[ci%4],pitch:dp+[0,8,-8,14,-14][n%5],rate:dr};ci++;
+  }
+  return out;
+}
+function loadVoices(){
+  if(!S){updateEngineNote();return}
+  voices=S.getVoices();
+  if(voices.length&&st.segments.length){
+    // 이 브라우저에 없는 음성, 자연 음성이 있는데 기계음 음성으로 정해진 것은 다시 배정
+    const nat=naturalKo().length>0;
+    const keep={};for(const[n,v]of Object.entries(st.voices||{})){const x=voices.find(x=>x.voiceURI===v.voice);if(x&&(!nat||isNatural(x)||!/^ko/i.test(x.lang)&&isNatural(x)))keep[n]=v}
+    if(Object.keys(keep).length!==Object.keys(st.voices||{}).length||!Object.keys(keep).length){st.voices=assign(st.characters,keep);save()}
+  }
+  renderChars();updateEngineNote();
+}
+function updateEngineNote(){
+  const n=$('engineNote');
+  if(st.engine==='local'){n.style.color='';n.textContent='내 PC에서 돌리는 AI 음성이에요. 감정을 말투로 연기하고, 인물마다 목소리를 고를 수 있어요. 처음 한 번 PC에 음성 서버 설치가 필요해요. 서버 주소는 ⚙ 설정에서 바꿀 수 있어요.';return}
+  if(st.engine==='stonic'){n.style.color='';n.textContent='서버 없이 이 브라우저 안에서 도는 AI 음성이에요. 그래픽카드 없이도 빨라요. 목소리 10가지(남녀 각 5)를 인물에게 나눠 주고, 감정은 말 빠르기로 표현해요. 처음 한 번 모델(약 400MB)이 필요해요: ⚙ 설정에서 받거나 PC에 있는 폴더를 고르세요.';return}
+  if(st.engine==='claude'){n.textContent='Claude 목소리 4가지를 인물에게 나눠 써요. 가장 자연스럽지만 높낮이와 감정 표현은 속도로만 조절돼요.';return}
+  const ko=voices.filter(v=>/^ko/i.test(v.lang)),nat=naturalKo();
+  const edge=/Edg\//.test(navigator.userAgent);
+  n.style.color='';
+  if(!S)n.textContent='이 브라우저는 음성 읽기를 지원하지 않아요.';
+  else if(nat.length)n.textContent=`자연 음성 ${nat.length}개(${nat.map(v=>v.name.replace(/^Microsoft /,'').replace(/ Online.*| - .*/,'')).join(', ')})로 읽어요.`;
+  else{n.style.color='var(--acc)';n.textContent=(ko.length?'지금 브라우저에는 기계음 한국어 음성만 있어요. ':'한국어 음성을 찾지 못했어요. ')+(edge?'인터넷 연결을 확인해 주세요. 엣지의 자연 음성은 온라인에서만 나와요.':'마이크로소프트 엣지(Edge)로 이 파일을 열면 자연스러운 한국어 음성(선희, 인준, 현수)이 나와요.')+(HOSTED?' 또는 위에서 ‘Claude 음성’을 골라 보세요.':'')}
+}
+function prosody(seg){
+  const v=st.voices[seg.speaker]||st.voices[NAR]||{pitch:0,rate:0};
+  const k=st.intensity/100;let[r,p,vol]=(EMO[seg.emotion]||[0,0,0]).map(x=>x*k);let bp=+v.pitch||0;
+  if(st.calm){bp=Math.max(-6,Math.min(6,Math.round(bp*.4)));p*=.5;r-=6}
+  const rate=Math.max(-50,Math.min(100,(+v.rate||0)+r)),pitch=Math.max(-50,Math.min(50,bp+p)),volume=Math.max(-90,Math.min(50,vol));
+  return{v,rate:Math.max(.5,Math.min(3.5,(1+rate/100)*st.speed)),pitch:Math.max(0,Math.min(2,1+pitch/60)),volume:Math.max(0,Math.min(1,1+volume/100))};
+}
+
+/* ---------- 화면 ---------- */
+const colorOf=name=>name===NAR?'var(--mute)':COLORS[Object.keys(st.characters).indexOf(name)%COLORS.length];
+function render(){
+  if(lvoices.length)assignLocal();
+  if(st.engine==='stonic')assignStonic();
+  const list=$('list');list.textContent='';
+  const has=st.segments.length>0;
+  $('plain').hidden=has;$('plain').textContent=has?'':st.text;
+  st.segments.forEach((s,i)=>{
+    const row=document.createElement('div');row.className='seg'+(s.speaker===NAR?' nar':'');row.dataset.i=i;
+    const who=document.createElement('div');who.className='who';
+    const dot=document.createElement('i');dot.style.background=colorOf(s.speaker);who.append(dot,document.createTextNode(s.speaker));
+    const em=document.createElement('small');em.textContent=s.emotion;who.append(em);
+    const tx=document.createElement('div');tx.className='txt';tx.textContent=s.text;
+    row.append(who,tx);list.append(row);
+  });
+  $('sampleNote').hidden=!st.sample;
+  const names=[NAR,...Object.keys(st.characters)];
+  $('segSpeaker').innerHTML='';names.forEach(n=>{const o=document.createElement('option');o.value=n;o.textContent=n;$('segSpeaker').append(o)});
+  renderChars();mark();
+}
+function voiceOptions(sel){
+  const ko=voices.filter(v=>/^ko/i.test(v.lang));
+  let list=(st.all||!ko.length)?voices:[...ko,...voices.filter(v=>!/^ko/i.test(v.lang)&&/multilingual/i.test(v.name))];
+  list=[...list.filter(isNatural),...list.filter(v=>!isNatural(v))];
+  return list.map(v=>{const o=document.createElement('option');o.value=v.voiceURI;o.textContent=`${v.name.replace(/^Microsoft /,'').replace(/ - .*$/,'')} (${v.lang})${isNatural(v)?'':' · 기계음'}`;o.selected=v.voiceURI===sel;return o});
+}
+function renderChars(){
+  const box=$('chars');const names=[NAR,...Object.keys(st.characters)].filter(n=>st.voices[n]);
+  $('allWrap').hidden=st.engine!=='browser';
+  if(!names.length){box.innerHTML='<p class="note" style="margin:0">분석을 하면 인물이 여기에 나와요.</p>';return}
+  box.textContent='';
+  names.forEach(n=>{
+    const v=st.voices[n],info=st.characters[n]||{};
+    const d=document.createElement('div');d.className='ch';
+    const h=document.createElement('div');h.className='chh';
+    const t=document.createElement('span');const dot=document.createElement('i');dot.style.cssText=`display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;background:${colorOf(n)}`;
+    t.append(dot,document.createTextNode(n+' '));const sm=document.createElement('small');sm.textContent=n===NAR?'':`${info.gender||''}·${info.age||''}`;t.append(sm);
+    const b=document.createElement('button');b.textContent='미리듣기';b.style.minHeight='36px';b.onclick=()=>previewChar(n);
+    const btns=document.createElement('span');btns.style.cssText='display:flex;gap:6px';
+    if(n!==NAR){
+      // 이름 바꾸기: 이 인물의 대사 전체가 한 번에 바뀐다. 이미 있는 이름이면 그 인물로 합쳐진다.
+      const rn=document.createElement('button');rn.textContent='이름 바꾸기';rn.style.minHeight='36px';
+      rn.onclick=()=>{
+        const f=document.createElement('div');f.style.cssText='display:flex;gap:6px;margin-top:6px';
+        const inp=document.createElement('input');inp.value=n;inp.setAttribute('aria-label','새 이름');inp.style.cssText='flex:1;font:inherit;font-size:16px;min-height:38px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 10px';
+        const ok=document.createElement('button');ok.textContent='확인';ok.style.minHeight='38px';
+        const go2=()=>renameChar(n,inp.value.trim());ok.onclick=go2;inp.onkeydown=e=>{if(e.key==='Enter')go2();if(e.key==='Escape')renderChars()};
+        f.append(inp,ok);h.after(f);inp.focus();inp.select();rn.disabled=true;
+      };
+      btns.append(rn);
+    }
+    btns.append(b);h.append(t,btns);d.append(h);
+    const s=document.createElement('select');s.setAttribute('aria-label',n+' 목소리');
+    if(st.engine==='stonic'){assignStonic();STN.voices.forEach(x=>{const o=document.createElement('option');o.value=x;o.textContent=SVNAME(x);o.selected=v.svoice===x;s.append(o)});s.onchange=()=>{v.svoice=s.value;save()}}
+    else if(st.engine==='local'){(lvoices.length?lvoices:[v.lvoice||'서버 연결 후 고를 수 있어요']).forEach(x=>{const o=document.createElement('option');o.value=x;o.textContent=x+(x.toLowerCase()==='sohee'?' (한국어 원어민)':'');o.selected=v.lvoice===x;s.append(o)});s.onchange=()=>{v.lvoice=s.value;save()}}
+    else if(st.engine==='claude'){CVOICES.forEach(c=>{const o=document.createElement('option');o.value=c;o.textContent=`${CVNAME[c]} 목소리 (${c})`;o.selected=v.cvoice===c;s.append(o)});s.onchange=()=>{v.cvoice=s.value;save()}}
+    else{voiceOptions(v.voice).forEach(o=>s.append(o));if(!s.options.length){const o=document.createElement('option');o.textContent='음성을 불러오는 중…';s.append(o)}s.onchange=()=>{v.voice=s.value;save()}}
+    d.append(s);
+    [['pitch','높낮이',-40,40],['rate','속도',-40,60]].forEach(([k,label,mn,mx])=>{
+      if(st.engine!=='browser'&&k==='pitch')return;
+      const row=document.createElement('div');row.className='sl';
+      const l=document.createElement('span');l.textContent=label;const r=document.createElement('input');r.type='range';r.min=mn;r.max=mx;r.step=1;r.value=v[k];r.setAttribute('aria-label',`${n} ${label}`);
+      const o=document.createElement('span');o.textContent=v[k];r.oninput=()=>{v[k]=+r.value;o.textContent=r.value;save()};
+      row.append(l,r,o);d.append(row);
+    });
+    box.append(d);
+  });
+}
+function renameChar(from,to){
+  if(!to||to===from){renderChars();return}
+  if(to===NAR){st.segments.forEach(s=>{if(s.speaker===from)s.speaker=NAR})}
+  else{st.segments.forEach(s=>{if(s.speaker===from)s.speaker=to});if(!st.characters[to])st.characters[to]=st.characters[from]||{gender:'모름',age:'모름'};if(!st.voices[to])st.voices[to]=st.voices[from]}
+  delete st.characters[from];delete st.voices[from];
+  save();render();msg(`‘${from}’을(를) ‘${to}’(으)로 바꿨어요.`);
+}
+function mark(scroll){
+  const n=st.segments.length,i=st.position;
+  document.querySelectorAll('.seg').forEach(r=>{const k=+r.dataset.i;r.classList.toggle('on',k===i&&(playing||i>0));r.classList.toggle('done',k<i);r.classList.toggle('sel',k===sel)});
+  $('pos').textContent=n?`${i+1} / ${n}  ${playing&&st.segments[i]?`· ${st.segments[i].speaker} · ${st.segments[i].emotion}`:''}`:'분석을 하면 재생할 수 있어요';
+  $('fill').style.width=n?(i/n*100)+'%':'0';
+  $('play').textContent=playing?'일시정지':(i>0?'이어 듣기':'재생');
+  if(scroll){const r=document.querySelector(`.seg[data-i="${i}"]`),sc=$('scroller');if(r){const b=r.getBoundingClientRect(),c=sc.getBoundingClientRect();if(b.top<c.top+20||b.bottom>c.bottom-20)sc.scrollTo({top:sc.scrollTop+(b.top-c.top)-sc.clientHeight/2+b.height/2,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})}}
+}
+function selectSeg(i,scroll){
+  sel=i;const s=st.segments[i];if(!s)return;
+  $('segEdit').classList.add('show');$('segSpeaker').value=s.speaker;$('segEmotion').value=s.emotion;
+  mark();if(scroll){const r=document.querySelector(`.seg[data-i="${i}"]`),sc=$('scroller');if(r){const b=r.getBoundingClientRect(),c=sc.getBoundingClientRect();sc.scrollTop+=(b.top-c.top)-sc.clientHeight/2}}
+}
+function feelLabels(){const sp=(+st.speed).toFixed(1)+'배';$('intV').textContent=st.intensity+'%';$('speedV').textContent=sp;$('spdV').textContent=sp;$('speed').value=st.speed}
+// 말하기 속도를 바꾸면 지금 읽던 문장부터 새 속도로 다시 읽는다
+let spdTimer=null;
+function setSpeed(v){st.speed=Math.round(Math.max(.6,Math.min(3,v))*10)/10;feelLabels();save();if((st.engine==='local'||st.engine==='stonic')&&audio){audio.playbackRate=Math.max(.5,Math.min(3,st.speed));return}if(playing){clearTimeout(spdTimer);spdTimer=setTimeout(run,350)}}
+
+/* ---------- 재생 ---------- */
+// 읽을 때만 문장부호를 다듬는다 (화면의 글은 그대로). '……', '!!!', '......!' 같은 것을 소리 내어 읽지 않게 한다.
+function speakable(text){
+  let s=String(text)
+    .replace(/[“”"‘’「」『』《》〈〉\[\]()（）*~＊～_#=]+/g,' ')
+    .replace(/(?:\.{2,}|…+|·{2,}|ㆍ{2,})/g,', ')
+    .replace(/[!?！？]+/g,m=>m.includes('?')||m.includes('？')?'?':'!')
+    .replace(/[-—–]{2,}/g,', ')
+    .replace(/\s*([,!?.])(?:\s*[,.])+/g,'$1')
+    .replace(/,\s*([!?])/g,'$1')
+    .replace(/^[\s,.!?]+/,'')
+    .replace(/\s{2,}/g,' ').trim();
+  return /[0-9A-Za-z가-힣ㄱ-ㅎㅏ-ㅣ一-龥ぁ-んァ-ン]/.test(s)?s:'';
+}
+
+/* ---------- 내 PC AI 음성 (Qwen3-TTS, OpenAI 호환 /v1/audio/speech) ---------- */
+const LT={url:()=>(st.ttsUrl||'http://localhost:8000').replace(/\/+$/,''),model:()=>st.ttsModel||'Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice'};
+let lvoices=[],audio=null;const lcache=new Map();
+const EMO_INS={'보통':'자연스럽고 차분하게','기쁨':'밝고 기쁜 목소리로','슬픔':'슬프고 가라앉은 목소리로','분노':'화가 난 강한 목소리로','두려움':'겁에 질려 떨리는 목소리로','놀람':'깜짝 놀란 목소리로','속삭임':'속삭이듯 작고 조용하게','흥분':'들뜨고 신난 목소리로','다정':'다정하고 부드럽게','진지':'진지하고 낮은 목소리로'};
+function lInstr(seg){
+  const k=st.intensity,e=seg.emotion||'보통';
+  let s=seg.speaker===NAR?'오디오북 성우처럼 또렷하고 차분하게 낭독하세요.':'소설 속 인물의 대사를 연기하듯 자연스럽게 말하세요.';
+  if(e!=='보통'&&k>0)s+=` ${k<35?'살짝 ':k>70?'아주 ':''}${EMO_INS[e]} 말하세요.`;
+  const info=st.characters[seg.speaker];if(info&&seg.speaker!==NAR){const d=[info.gender==='남'?'남성':info.gender==='여'?'여성':'',info.age&&info.age!=='모름'?info.age:''].filter(Boolean).join(' ');if(d)s+=` 목소리는 ${d}에 어울리게.`}
+  return s+' 한국어 원어민처럼 발음하세요.';
+}
+// 음성은 한 번에 한 문장씩 차례로 만든다. 여러 개를 동시에 시키면 그래픽 메모리가 모자라 서버가 멈추거나 실패할 수 있다.
+// AHEAD: 재생 중 미리 만들 묶음 수. 미리 변환을 켜면 분석이 끝나자마자 앞에서부터 PRE개 묶음을 차례로 만들어 둔다.
+const AHEAD=6,PRE=150,LQ=[];let lBusy=false,lWarm=false,lWant=[],lFmt='wav';
+const preOn=()=>st.prefill!==false;
+function lBody(seg){  // seg: 문장 하나 또는 lGroup으로 묶은 여러 문장
+  if(st.engine==='stonic')return stBody(seg);
+  const v=st.voices[seg.speaker]||st.voices[NAR]||{};
+  return JSON.stringify({model:LT.model(),input:seg.text,voice:v.lvoice||lvoices[0]||'sohee',language:'Korean',instructions:lInstr(seg),response_format:lFmt});  // 기본 WAV: 압축하는 시간이 없어 더 빠르다
+}
+async function lGen(body){
+  if(body.startsWith('{"e":"st"'))return stSynth(JSON.parse(body));  // Supertonic: 브라우저 안에서 만든다
+  // 실패하면 잠깐 쉬고 두 번 더 시도한다. 한 문장이 2분을 넘기면 실패로 본다.
+  let last;
+  for(let a=0;a<3;a++){
+    try{
+      const r=await fetch(LT.url()+'/v1/audio/speech',{method:'POST',headers:{'content-type':'application/json'},body,signal:AbortSignal.timeout?AbortSignal.timeout(120000):undefined});
+      if(r.ok){const b=await r.blob();if(b.size>200)return b;last=new Error('빈 음성이 왔어요')}
+      else{last=new Error((await r.text().catch(()=>'')).slice(0,200)||('HTTP '+r.status));
+        // 서버가 WAV를 못 만들면 mp3로 바꿔 다시 요청
+        if((r.status===400||r.status===422)&&/"response_format":"wav"/.test(body)){lFmt='mp3';body=body.replace('"response_format":"wav"','"response_format":"mp3"');a--;continue}}
+    }catch(e){last=e.name==='TimeoutError'?new Error('2분 안에 음성이 만들어지지 않았어요'):e}
+    await sleep(2000*(a+1));
+  }
+  throw last;
+}
+function lPump(){
+  if(lBusy)return;const job=LQ.shift();if(!job)return;
+  lBusy=true;job.started=true;
+  lGen(job.body).then(b=>{job.done=true;lWarm=true;job.res(b)},e=>{lcache.delete(job.body);job.rej(e)}).finally(()=>{lBusy=false;preShow();lPump()});
+}
+function lFetch(seg,urgent){
+  const body=lBody(seg);let job=lcache.get(body);
+  if(!job){
+    job={body,started:false,done:false};job.p=new Promise((a,b)=>{job.res=a;job.rej=b});job.p.catch(()=>{});
+    lcache.set(body,job);urgent?LQ.unshift(job):LQ.push(job);
+    // 다 만든 음성 중 앞으로 읽을 범위 밖의 것(이미 지나간 부분)부터 비운다
+    if(lcache.size>PRE+20){const keep=new Set(lWant);for(const[k,j]of lcache){if(lcache.size<=PRE+20)break;if(j.done&&!keep.has(k))lcache.delete(k)}}
+  }else if(urgent&&!job.started){const i=LQ.indexOf(job);if(i>0){LQ.splice(i,1);LQ.unshift(job)}}
+  lPump();return job.p;
+}
+// 같은 사람이 같은 감정으로 이어 말하는 짧은 문장들은 한 번에 만든다 (요청 수가 줄어 훨씬 빠르고, 문장 사이 숨도 자연스럽다)
+const GMAX=170,GSEG=5;
+function lGroup(i){
+  const a=st.segments[i];if(!a)return null;
+  const parts=[],ends=[];let n=0,k=i;
+  for(;k<st.segments.length&&k-i<GSEG;k++){
+    const s=st.segments[k];if(k>i&&(s.speaker!==a.speaker||s.emotion!==a.emotion))break;
+    const tx=speakable(s.text);if(k>i&&tx&&n+tx.length>(st.engine==='stonic'?110:GMAX))break;
+    if(tx){parts.push(tx);n+=tx.length+1}ends.push(n);
+  }
+  return{speaker:a.speaker,emotion:a.emotion,text:parts.join(' '),start:i,end:k-1,ends,total:n};
+}
+// 지금 위치에서 앞으로 읽을 부분만 대기열에 남긴다 (다른 곳으로 건너뛰면 예전 대기열은 버림)
+function lPlan(from,n){
+  n=n||(preOn()?PRE:AHEAD);const want=[];
+  for(let j=from;j<st.segments.length&&want.length<n;){const g=lGroup(j);if(g.text)want.push(g);j=g.end+1}
+  lWant=want.map(lBody);const keys=new Set(lWant);
+  for(let i=LQ.length-1;i>=0;i--){const job=LQ[i];if(!keys.has(job.body)&&!job.urgent){LQ.splice(i,1);lcache.delete(job.body);job.rej({code:'stopped'})}}
+  want.forEach(s=>lFetch(s));preShow();
+}
+// 아래 막대에 미리 만든 정도를 보여 준다
+function preShow(){const e=$('pre');if(!e)return;if(!(st.engine==='local'||st.engine==='stonic')||!lWant.length){e.textContent='';return}let d=0;for(const k of lWant){const j=lcache.get(k);if(j&&j.done)d++}e.textContent=d>=lWant.length?`음성 준비 완료 (앞으로 ${lWant.length}묶음)`:`음성 미리 만드는 중 ${d}/${lWant.length}`}
+async function lSpeak(seg,my){
+  const cur=lFetch(seg,true);LQ.forEach(j=>j.urgent=false);const cj=lcache.get(lBody(seg));if(cj)cj.urgent=true;
+  lPlan(seg.end!=null?seg.end+1:st.position+1);
+  let blob,waiting=false;const tm=setTimeout(()=>{if(my===token){waiting=true;msg(!lWarm?'내 PC에서 음성을 만드는 중이에요… (처음 한 문장은 30초쯤 걸려요)':'다음 문장 음성을 만드는 중이에요… 잠시만요')}},1200);
+  try{blob=await cur}catch(e){clearTimeout(tm);if(my!==token||(e&&e.code==='stopped'))throw{code:'stopped'};throw{code:'local_fail',message:e.message}}
+  clearTimeout(tm);
+  // 기다림이 생겼다면 다음 문장들을 조금 만들어 두고 이어 읽는다: 짧게 자주 끊기는 것보다 한 번 쉬고 길게 이어지는 편이 듣기 편하다
+  if(waiting&&my===token){const nx=LQ.slice(0,1).map(j=>j.p.catch(()=>{}));if(lBusy)nx.push(new Promise(r=>{const t=setInterval(()=>{if(!lBusy||my!==token){clearInterval(t);r()}},300)}));
+    if(nx.length){msg('끊기지 않게 몇 문장을 미리 만들어 두는 중이에요…');await Promise.race([Promise.all(nx),sleep(30000)])}
+    msg('')}
+  if(my!==token)throw{code:'stopped'};
+  const url=URL.createObjectURL(blob);
+  try{
+    await new Promise((res,rej)=>{
+      audio&&audio.pause();audio=new Audio(url);audio.preservesPitch=true;audio.playbackRate=Math.max(.5,Math.min(3,st.speed));
+      audio.onended=()=>res();audio.onerror=()=>res();audio.onpause=()=>{if(my!==token)rej({code:'stopped'})};
+      // 묶어 읽는 동안 글자 수 비율로 지금 읽는 문장을 따라 표시한다
+      if(seg.ends&&seg.end>seg.start)audio.ontimeupdate=()=>{if(my!==token||!audio.duration)return;const at=audio.currentTime/audio.duration*seg.total;let k=seg.start;while(k<seg.end&&seg.ends[k-seg.start]<at)k++;if(k!==st.position){st.position=k;mark(true)}};
+      audio.play().catch(()=>rej({code:'stopped'}));
+    });
+  }finally{URL.revokeObjectURL(url)}
+}
+// 9개 목소리를 겹치지 않게 나눠 준다: 나레이션은 한국어 원어민 sohee, 노인 남성은 uncle_fu, 나머지는 성별에 맞게
+const LFEM=['serena','vivian','ono_anna','sohee'],LMAL=['ryan','aiden','eric','dylan','uncle_fu'];
+function assignLocal(force){
+  if(!lvoices.length)return;
+  const L=n=>lvoices.find(x=>x.toLowerCase()===n)||null,used=new Set();
+  const ok=v=>v&&lvoices.includes(v);
+  if(force)Object.values(st.voices).forEach(v=>delete v.lvoice);
+  Object.values(st.voices).forEach(v=>{if(ok(v.lvoice))used.add(v.lvoice)});
+  const pick=list=>{const c=list.map(L).filter(Boolean);return c.find(x=>!used.has(x))||lvoices.find(x=>!used.has(x))||c[0]||lvoices[0]};
+  const order=[NAR,...Object.keys(st.characters)].filter(n=>st.voices[n]);let unk=0;
+  for(const n of order){const v=st.voices[n];if(ok(v.lvoice))continue;const info=st.characters[n]||{};
+    let x;if(n===NAR)x=L('sohee')||pick(LFEM);
+    else if(info.gender==='남')x=info.age==='노인'&&!used.has(L('uncle_fu'))?L('uncle_fu'):pick(LMAL);
+    else if(info.gender==='여')x=pick(LFEM);
+    else x=pick((unk++%2?[...LFEM,...LMAL]:[...LMAL,...LFEM]));  // 성별을 모르면 남녀 목소리를 번갈아
+    v.lvoice=x;used.add(x)}
+}
+async function lLoadVoices(){
+  const r=await fetch(LT.url()+'/v1/audio/voices',{signal:AbortSignal.timeout?AbortSignal.timeout(4000):undefined});if(!r.ok)throw new Error('HTTP '+r.status);
+  const j=await r.json();const list=Array.isArray(j)?j:(j.voices||j.data||[]);
+  lvoices=list.map(x=>typeof x==='string'?x:(x.name||x.id||x.voice)).filter(Boolean);
+  assignLocal();
+  save();return lvoices;
+}
+/* ---------- Supertonic 3 (내 PC 브라우저 안에서, 서버 없이) ---------- */
+// 모델(약 400MB)은 처음 한 번 인터넷이나 PC 폴더에서 읽어 이 브라우저에 저장해 두고, 다음부터는 바로 쓴다.
+const STN={
+  ort:'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/',
+  hf:'https://huggingface.co/supertone-oss-archive/supertonic-3/resolve/aafc6e32416a594460b32413efc49d7fe4ce6d46/',
+  models:['duration_predictor','text_encoder','vector_estimator','vocoder'],
+  mb:{duration_predictor:4,text_encoder:36,vector_estimator:257,vocoder:101},
+  voices:['F1','F2','F3','F4','F5','M1','M2','M3','M4','M5']
+};
+const SVNAME=v=>(v[0]==='F'?'여성 ':'남성 ')+v[1]+` (${v})`;
+// 감정은 말 빠르기로만 살짝 표현한다 (이 모델은 한국어에서 말투 지시를 받지 않음)
+const STN_EMO={'분노':1.08,'흥분':1.1,'놀람':1.08,'두려움':1.06,'기쁨':1.04,'슬픔':.9,'속삭임':.93,'진지':.95,'다정':.97};
+let stTTS=null,stLoading=null,stPicked=null,stNoGPU=false;const stStyles={};
+function stIdb(){return new Promise((res,rej)=>{const r=indexedDB.open('voice-novel-models',1);r.onupgradeneeded=()=>r.result.createObjectStore('files');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
+async function stGet(k){const db=await stIdb();return new Promise(res=>{const q=db.transaction('files').objectStore('files').get(k);q.onsuccess=()=>res(q.result||null);q.onerror=()=>res(null)})}
+async function stPut(k,v){const db=await stIdb();return new Promise(res=>{const t=db.transaction('files','readwrite');t.objectStore('files').put(v,k);t.oncomplete=()=>res(true);t.onerror=t.onabort=()=>res(false)})}
+async function stFile(path,label){
+  let b=await stGet(path).catch(()=>null);if(b)return b;
+  if(stPicked&&stPicked[path])b=new Blob([await stPicked[path].arrayBuffer()]);
+  else{
+    let r;try{r=await fetch(STN.hf+path)}catch(e){throw new Error('모델을 받지 못했어요. 인터넷 연결을 확인하거나, ⚙ 설정에서 PC에 있는 모델 폴더를 골라 주세요.')}
+    if(!r.ok)throw new Error('모델을 받지 못했어요 (HTTP '+r.status+'). ⚙ 설정에서 PC에 있는 모델 폴더를 골라 주세요.');
+    const total=+r.headers.get('content-length')||0,rd=r.body.getReader(),parts=[];let got=0,last=0;
+    for(;;){const{done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;
+      if(label&&Date.now()-last>400){last=Date.now();stStatus(`${label} 받는 중… ${total?Math.round(got/total*100)+'%':Math.round(got/1e6)+'MB'} (처음 한 번만, 전체 약 400MB)`)}}
+    b=new Blob(parts);
+  }
+  await stPut(path,b).catch(()=>{});return b;
+}
+function stStatus(t){msg(t);const e=$('stRes');if(e)e.textContent=t}
+function stOrt(){
+  if(window.ort&&window.ort.InferenceSession)return Promise.resolve(window.ort);
+  return new Promise((res,rej)=>{const s=document.createElement('script');s.src=STN.ort+'ort.all.min.js';
+    s.onload=()=>{const o=window.ort;o.env.wasm.wasmPaths=STN.ort;o.env.wasm.numThreads=self.crossOriginIsolated?Math.min(4,navigator.hardwareConcurrency||2):1;res(o)};
+    s.onerror=()=>rej(new Error('음성 엔진 파일을 받지 못했어요. 인터넷 연결을 확인해 주세요. (처음 한 번 필요)'));document.head.append(s)});
+}
+async function stLoad(){
+  if(stTTS)return stTTS;if(stLoading)return stLoading;
+  stLoading=(async()=>{
+    const ort=await stOrt();
+    const cfg=JSON.parse(await(await stFile('onnx/tts.json')).text());
+    const indexer=JSON.parse(await(await stFile('onnx/unicode_indexer.json')).text());
+    const bufs={};for(const m of STN.models){bufs[m]=await stFile('onnx/'+m+'.onnx',`${m} (${STN.mb[m]}MB)`)}
+    stStatus('Supertonic 음성 엔진을 준비하는 중…');
+    const make=async eps=>{const s={};for(const m of STN.models)s[m]=await ort.InferenceSession.create(new Uint8Array(await bufs[m].arrayBuffer()),{executionProviders:eps,graphOptimizationLevel:'all'});return s};
+    let sess=null,ep='wasm';
+    if(navigator.gpu&&!stNoGPU){try{sess=await make(['webgpu']);ep='webgpu'}catch(e){sess=null}}
+    if(!sess)sess=await make(['wasm']);
+    stTTS={cfg,indexer,sess,ep,sr:cfg.ae.sample_rate};
+    stStatus(`Supertonic 준비 완료 (${ep==='webgpu'?'그래픽카드':'CPU'} 사용)`);setTimeout(()=>{if($('msg').textContent.startsWith('Supertonic 준비'))msg('')},2500);
+    return stTTS;
+  })();
+  try{return await stLoading}catch(e){stLoading=null;stStatus('');throw e}
+}
+async function stStyle(v){
+  if(stStyles[v])return stStyles[v];const j=JSON.parse(await(await stFile('voice_styles/'+v+'.json')).text());
+  const T=o=>new window.ort.Tensor('float32',Float32Array.from(o.data.flat(Infinity)),o.dims);
+  return stStyles[v]={ttl:T(j.style_ttl),dp:T(j.style_dp)};
+}
+function stPre(t){
+  t=t.normalize('NFKD').replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{1F1E6}-\u{1F1FF}]+/gu,'');
+  const R={'–':'-','‑':'-','—':'-','_':' ','\u201C':'"','\u201D':'"','\u2018':"'",'\u2019':"'",'´':"'",'`':"'",'[':' ',']':' ','|':' ','/':' ','#':' ','→':' ','←':' '};
+  for(const[k,v]of Object.entries(R))t=t.split(k).join(v);
+  t=t.replace(/[♥☆♡©\\]/g,'').replace(/ ([,.!?;:'])/g,'$1').replace(/"{2,}/g,'"').replace(/'{2,}/g,"'").replace(/\s+/g,' ').trim();
+  if(!/[.!?;:,'"')\]}…。」』】〉》›»]$/.test(t))t+='.';
+  return '<ko>'+t+'</ko>';
+}
+async function stInfer(text,voice,speed){
+  const T=await stLoad(),ort=window.ort,{cfg,indexer,sess}=T,style=await stStyle(voice);
+  const p=stPre(text),L=p.length,ids=new BigInt64Array(L);
+  for(let j=0;j<L;j++){const c=p.charCodeAt(j);ids[j]=BigInt(c<indexer.length?indexer[c]:-1)}
+  const idsT=new ort.Tensor('int64',ids,[1,L]),mT=new ort.Tensor('float32',new Float32Array(L).fill(1),[1,1,L]);
+  const dp=await sess.duration_predictor.run({text_ids:idsT,style_dp:style.dp,text_mask:mT});
+  const dur=dp.duration.data[0]/speed;
+  const te=await sess.text_encoder.run({text_ids:idsT,style_ttl:style.ttl,text_mask:mT});
+  const chunk=cfg.ae.base_chunk_size*cfg.ttl.chunk_compress_factor,ld=cfg.ttl.latent_dim*cfg.ttl.chunk_compress_factor;
+  const wl=Math.floor(dur*T.sr),LL=Math.max(1,Math.ceil(wl/chunk));
+  let xt=new Float32Array(ld*LL);for(let i=0;i<xt.length;i++){const u=Math.max(1e-4,Math.random()),v=Math.random();xt[i]=Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)}
+  const lm=new ort.Tensor('float32',new Float32Array(LL).fill(1),[1,1,LL]),steps=+st.stSteps||8,tot=new ort.Tensor('float32',new Float32Array([steps]),[1]);
+  for(let s=0;s<steps;s++){
+    const o=await sess.vector_estimator.run({noisy_latent:new ort.Tensor('float32',xt,[1,ld,LL]),text_emb:te.text_emb,style_ttl:style.ttl,latent_mask:lm,text_mask:mT,current_step:new ort.Tensor('float32',new Float32Array([s]),[1]),total_step:tot});
+    xt=o.denoised_latent.data;
+  }
+  const w=(await sess.vocoder.run({latent:new ort.Tensor('float32',xt,[1,ld,LL])})).wav_tts.data;
+  return w.subarray(0,Math.min(w.length,wl));
+}
+function stWav(f,sr){
+  const b=new ArrayBuffer(44+f.length*2),d=new DataView(b),W=(o,s)=>{for(let i=0;i<s.length;i++)d.setUint8(o+i,s.charCodeAt(i))};
+  W(0,'RIFF');d.setUint32(4,36+f.length*2,true);W(8,'WAVE');W(12,'fmt ');d.setUint32(16,16,true);d.setUint16(20,1,true);d.setUint16(22,1,true);d.setUint32(24,sr,true);d.setUint32(28,sr*2,true);d.setUint16(32,2,true);d.setUint16(34,16,true);W(36,'data');d.setUint32(40,f.length*2,true);
+  for(let i=0;i<f.length;i++)d.setInt16(44+i*2,Math.max(-1,Math.min(1,f[i]))*32767,true);
+  return new Blob([b],{type:'audio/wav'});
+}
+// 한국어는 120자 안쪽으로 끊어 만들고 사이에 짧은 쉼을 넣는다
+async function stSynth(o){
+  const parts=[];let cur='';for(const s of(o.t.match(/[^.!?…]+[.!?…]*\s*/g)||[o.t])){if(cur&&cur.length+s.length>115){parts.push(cur.trim());cur=''}cur+=s}if(cur.trim())parts.push(cur.trim());
+  const T=await stLoad(),gap=new Float32Array(Math.floor(.22*T.sr)),out=[];
+  for(const p of parts){
+    let w;try{w=await stInfer(p,o.v,o.s)}
+    catch(e){if(stTTS&&stTTS.ep==='webgpu'){stNoGPU=true;stTTS=null;stLoading=null;w=await stInfer(p,o.v,o.s)}else throw e}  // 그래픽카드에서 실패하면 CPU로 다시
+    if(out.length)out.push(gap);out.push(w);
+  }
+  const n=out.reduce((a,x)=>a+x.length,0),all=new Float32Array(n);let k=0;out.forEach(x=>{all.set(x,k);k+=x.length});
+  return stWav(all,T.sr);
+}
+function stBody(seg){
+  const v=st.voices[seg.speaker]||st.voices[NAR]||{},e=STN_EMO[seg.emotion]||1,k=(st.intensity??50)/100;
+  const sp=1.05*(1+(e-1)*k*1.4)*(1+(+v.rate||0)/200);
+  return JSON.stringify({e:'st',t:seg.text,v:STN.voices.includes(v.svoice)?v.svoice:'F1',s:Math.round(Math.max(.8,Math.min(1.5,sp))*100)/100,q:+st.stSteps||8});
+}
+// 10개 목소리 배정: 나레이션은 여성 1, 노인 남성은 남성 5, 나머지는 성별에 맞게 겹치지 않게
+function assignStonic(force){
+  const used=new Set(),ok=v=>STN.voices.includes(v);
+  if(force)Object.values(st.voices).forEach(v=>delete v.svoice);
+  Object.values(st.voices).forEach(v=>{if(ok(v.svoice))used.add(v.svoice)});
+  const pick=list=>list.find(x=>!used.has(x))||STN.voices.find(x=>!used.has(x))||list[0];
+  const F=['F2','F3','F4','F5','F1'],M=['M1','M2','M3','M4','M5'];let unk=0;
+  for(const n of[NAR,...Object.keys(st.characters)].filter(n=>st.voices[n])){const v=st.voices[n];if(ok(v.svoice))continue;const info=st.characters[n]||{};
+    let x;if(n===NAR)x=used.has('F1')?pick(F):'F1';
+    else if(info.gender==='남')x=info.age==='노인'&&!used.has('M5')?'M5':pick(M);
+    else if(info.gender==='여')x=pick(F);
+    else x=pick(unk++%2?[...F,...M]:[...M,...F]);
+    v.svoice=x;used.add(x)}
+}
+async function stPickFolder(files){
+  const map={};for(const f of files){const p=(f.webkitRelativePath||f.name).replace(/\\/g,'/');const m=p.match(/(onnx\/[^/]+|voice_styles\/[^/]+)$/);if(m)map[m[1]]=f}
+  if(!map['onnx/vector_estimator.onnx']){stStatus('이 폴더에서 모델 파일을 찾지 못했어요. supertonic3_model 폴더를 골라 주세요.');return}
+  stPicked=map;stStatus('모델 파일을 이 브라우저에 저장하는 중… (잠시만요)');
+  for(const k of Object.keys(map)){if(!/\.(onnx|json)$/.test(k))continue;if(!(await stGet(k).catch(()=>null)))await stPut(k,new Blob([await map[k].arrayBuffer()])).catch(()=>{})}
+  stStatus('모델을 저장했어요. 이제 인터넷 없이도 Supertonic 음성을 쓸 수 있어요.');
+  if(st.engine==='stonic')stLoad().then(lWarmUp).catch(e=>stStatus(e.message));
+}
+async function stCheck(){const n=(await Promise.all(STN.models.map(m=>stGet('onnx/'+m+'.onnx').catch(()=>null)))).filter(Boolean).length;return n===STN.models.length}
+async function speakOne(seg,my,grp){
+  if(grp&&(st.engine==='local'||st.engine==='stonic')){if(st.engine==='local'&&!lvoices.length)await lLoadVoices().catch(()=>{});const g=lGroup(st.position);if(!g.text){await sleep(500);if(my!==token)throw{code:'stopped'};return}await lSpeak(g,my);if(my===token)st.position=g.end;return}
+  const text=speakable(seg.text);
+  if(!text){await sleep(500);if(my!==token)throw{code:'stopped'};return}  // 문장부호만 있으면 잠깐 쉬고 넘어감
+  seg={...seg,text};
+  if(st.engine==='local'){if(!lvoices.length)await lLoadVoices().catch(()=>{});return lSpeak(seg,my)}
+  if(st.engine==='stonic')return lSpeak(seg,my);
+  if(st.engine==='claude'){
+    tts=tts||(window.claude&&window.claude.use?await window.claude.use('tts').catch(()=>null):null);
+    if(!tts)throw{code:'no_tts'};
+    const p=prosody(seg);
+    await tts.speak(seg.text,{voice:p.v.cvoice||'rounded',rate:Math.max(.7,Math.min(1.5,p.rate)),language:'ko'});
+    return;
+  }
+  if(!S)throw{code:'no_speech'};
+  return new Promise((res,rej)=>{
+    const p=prosody(seg),u=new SpeechSynthesisUtterance(seg.text),v=voices.find(x=>x.voiceURI===p.v.voice);
+    if(v){u.voice=v;u.lang=v.lang}else u.lang='ko-KR';
+    u.rate=p.rate;u.pitch=p.pitch;u.volume=p.volume;
+    u.onend=()=>res();u.onerror=e=>(e.error==='interrupted'||e.error==='canceled')?rej({code:'stopped'}):res();
+    S.cancel();setTimeout(()=>{if(my===token)S.speak(u);else rej({code:'stopped'})},40);
+  });
+}
+async function run(){
+  const my=++token;playing=true;mark(true);
+  while(playing&&my===token&&st.position<st.segments.length){
+    mark(true);
+    try{await speakOne(st.segments[st.position],my,true)}
+    catch(e){if(my!==token)return;
+      if(e&&e.code==='stopped'){return}
+      if(e&&(e.code==='no_tts'||e.code==='not_granted')){msg('여기서는 Claude 음성을 쓸 수 없어요. 브라우저 음성으로 바꿔 주세요.');pause();return}
+      if(e&&e.code==='rate_limited'){msg('Claude 음성 사용량이 많아요. 조금 뒤에 다시 눌러 주세요.');pause();return}
+      if(e&&e.code==='viewer_stopped'){pause();return}
+      if(e&&e.code==='local_fail'&&st.engine==='stonic'){msg('Supertonic 음성을 만들지 못했어요: '+(e.message||''));pause();return}
+      if(e&&e.code==='local_fail'){msg('내 PC 음성 서버에 연결하지 못했어요. 서버가 켜져 있는지 확인해 주세요. ('+(e.message||'')+')');pause();return}
+    }
+    if(my!==token||!playing)return;
+    st.position++;save();
+  }
+  if(my===token&&st.position>=st.segments.length){playing=false;st.position=0;save();msg('끝까지 다 읽었어요.');mark()}
+}
+function play(){if(!st.segments.length){msg('먼저 분석을 해 주세요.');return}msg('');run()}
+function pause(){playing=false;token++;S&&S.cancel();audio&&audio.pause();tts&&tts.stop&&tts.stop();save();mark()}
+function stop(){pause();st.position=0;save();mark()}
+function go(d){st.position=Math.max(0,Math.min(st.segments.length-1,st.position+d));save();playing?run():mark(true)}
+async function preview(seg){pause();const my=++token;try{await speakOne(seg,my)}catch(e){if(e&&(e.code==='no_tts'||e.code==='not_granted'))msg('여기서는 Claude 음성을 쓸 수 없어요.')}}
+function previewChar(n){const s=st.segments.find(x=>x.speaker===n)||{speaker:n,emotion:'보통',text:'안녕하세요. 제 목소리는 이렇게 들려요.'};preview({...s,emotion:'보통'})}
+
+/* ---------- 이벤트 ---------- */
+EMOS.forEach(e=>{const o=document.createElement('option');o.value=e;o.textContent=e;$('segEmotion').append(o)});
+$('list').onclick=e=>{const r=e.target.closest('.seg');if(!r)return;const i=+r.dataset.i;
+  if(sel===i||playing){st.position=i;save();selectSeg(i);run()}else selectSeg(i)};
+$('segApply').onclick=()=>{const s=st.segments[sel];if(!s)return;s.speaker=$('segSpeaker').value;s.emotion=$('segEmotion').value;save();render();selectSeg(sel)};
+$('segHear').onclick=()=>{const s=st.segments[sel];if(s)preview(s)};
+$('play').onclick=()=>playing?pause():(sel>=0&&!st.position&&sel!==st.position?(st.position=sel,play()):play());
+$('stop').onclick=stop;$('prev').onclick=()=>go(-1);$('next').onclick=()=>go(1);
+$('aiBtn').onclick=analyzeAI;
+$('simpleBtn').onclick=()=>{if(!st.text.trim()){msg('먼저 글을 넣어 주세요.');return}cancelAI(true);stop();applyAnalysis(simple(st.text),'간단 분석')};
+$('tEdit').onclick=()=>{
+  const editing=$('tEdit').getAttribute('aria-pressed')==='true';
+  if(!editing){cancelAI(true);pause();$('edit').value=st.text;$('editWrap').hidden=false;$('list').hidden=true;$('plain').hidden=true;$('segEdit').classList.remove('show');$('tEdit').setAttribute('aria-pressed','true');$('tEdit').textContent='편집 끝내기';$('edit').focus()}
+  else{const t=$('edit').value;if(t!==st.text){st.text=t;st.segments=[];st.characters={};st.voices={};st.position=0;st.sample=false;sel=-1;save();msg('글이 바뀌었어요. AI 분석이나 간단 분석을 눌러 주세요.')}
+    $('editWrap').hidden=true;$('list').hidden=false;$('tEdit').setAttribute('aria-pressed','false');$('tEdit').textContent='글 편집';render()}
+};
+$('file').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;cancelAI(true);const buf=await f.arrayBuffer();
+  let t=new TextDecoder('utf-8').decode(buf);if((t.match(/\uFFFD/g)||[]).length>3){try{t=new TextDecoder('euc-kr').decode(buf)}catch(_){}}
+  stop();st.text=t.replace(/^\uFEFF/,'');st.segments=[];st.characters={};st.voices={};st.position=0;st.sample=false;sel=-1;save();render();e.target.value='';
+  msg(`${f.name}: ${st.text.length.toLocaleString()}자를 불러왔어요. AI 분석이나 간단 분석을 눌러 주세요.`);
+};
+$('calm').onchange=e=>{st.calm=e.target.checked;save()};
+$('intensity').oninput=e=>{st.intensity=+e.target.value;feelLabels();save()};
+$('speed').oninput=e=>setSpeed(+e.target.value);
+$('slower').onclick=()=>setSpeed(st.speed-.1);$('faster').onclick=()=>setSpeed(st.speed+.1);
+$('engine').onchange=async e=>{pause();st.engine=e.target.value;st.localOff=st.engine!=='local';save();if(st.engine==='local')await lLoadVoices().catch(()=>{});renderChars();updateEngineNote();if(st.engine==='stonic')stLoad().then(()=>lWarmUp()).catch(e=>msg(e.message));else lWarmUp()};
+$('setBtn').onclick=()=>{stCheck().then(ok=>{const e=$('stRes');if(e&&!e.textContent)e.textContent=ok?'모델이 이 브라우저에 저장돼 있어요.':'아직 모델이 없어요.'}).catch(()=>{});const d=$('setDlg');d.showModal?d.showModal():d.setAttribute('open','')};
+$('setClose').onclick=()=>{const d=$('setDlg');d.close?d.close():d.removeAttribute('open')};
+$('ttsUrl').value=st.ttsUrl||'';$('ttsModel').value=st.ttsModel||'';
+$('stFolder').onchange=e=>{if(e.target.files.length)stPickFolder(e.target.files)};
+$('stDown').onclick=()=>{stStatus('준비하는 중…');stLoad().then(()=>{stStatus('모델을 받아 저장했어요.');lWarmUp()}).catch(e=>stStatus(e.message))};
+$('prefill').checked=preOn();$('prefill').onchange=e=>{st.prefill=e.target.checked;save();if(st.prefill)lWarmUp();else{lPlan(st.position,AHEAD);preShow()}};
+$('stSteps').value=String(st.stSteps||8);$('stSteps').onchange=e=>{st.stSteps=+e.target.value;save()};
+$('ttsUrl').onchange=e=>{st.ttsUrl=e.target.value.trim();lvoices=[];save()};
+$('ttsModel').onchange=e=>{st.ttsModel=e.target.value.trim();save()};
+$('ttsTest').onclick=async()=>{const r=$('ttsRes');r.textContent='확인하는 중…';
+  try{const v=await lLoadVoices();renderChars();r.textContent=`연결됐어요. 목소리 ${v.length}개: ${v.join(', ')}`}
+  catch(e){r.textContent='음성 서버에 연결하지 못했어요. 서버가 켜져 있는지, 주소가 맞는지 확인해 주세요.'}};
+$('allLang').onchange=e=>{st.all=e.target.checked;save();renderChars()};
+$('reassign').onclick=()=>{st.voices=assign(st.characters);if(lvoices.length)assignLocal(true);assignStonic(true);save();renderChars()};
+addEventListener('keydown',e=>{
+  if($('setDlg').open)return;  // 설정 창에서는 단축키를 쓰지 않는다
+  if(/TEXTAREA|INPUT|SELECT/.test(e.target.tagName))return;
+  if(e.code==='Space'&&e.target.tagName!=='BUTTON'){e.preventDefault();playing?pause():play()}
+  else if(e.key==='ArrowUp'){e.preventDefault();setSpeed(st.speed+.1)}else if(e.key==='ArrowDown'){e.preventDefault();setSpeed(st.speed-.1)}else if(e.key==='ArrowRight')go(1);else if(e.key==='ArrowLeft')go(-1);else if(e.key==='Escape')stop();
+});
+addEventListener('pagehide',()=>{save();S&&S.cancel()});
+if(S){S.onvoiceschanged=loadVoices}
+const h=window.claude?.hot;h&&h.ready?h.ready(d=>{boot(d);autoLocal()}):(boot(window.claude?.hot?.data),autoLocal());
+// 내 PC 음성 서버가 켜져 있으면 자동으로 그 음성을 쓴다 (사용자가 직접 엔진을 고른 적이 있으면 그대로 둔다)
+async function autoLocal(){
+  if(HOSTED||DIST)return;
+  try{await lLoadVoices();
+    if(st.engine!=='local'&&!st.localOff){st.engine='local';$('engine').value='local';save();msg('내 PC AI 음성 서버를 찾았어요. 사람 같은 목소리로 읽어요. 첫 문장은 준비하는 데 30초쯤 걸릴 수 있어요.')}
+    renderChars();updateEngineNote();lWarmUp();
+  }catch(e){}
+}
+// 재생을 누르기 전에 지금 위치의 앞부분을 미리 만들어 둔다 (첫 문장 30초 기다림을 줄임)
+function lWarmUp(){if(!(st.engine==='local'&&lvoices.length||st.engine==='stonic')||!st.segments.length||playing)return;lPlan(st.position,preOn()?PRE:3)}  // 분석이 끝나면 바로 앞부분부터 음성으로 바꿔 둔다
+}
+</script>
+</body>
+</html>
