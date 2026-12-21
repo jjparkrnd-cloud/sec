@@ -1,0 +1,21 @@
+# 빌드 결과물 (GitHub Releases에 zip으로 올려요)
+배포/
+
+# 음성 모델 등 큰 파일은 저장소에 넣지 않아요
+supertonic3_model/
+*.onnx
+*.bin
+*.safetensors
+*.mp3
+*.wav
+
+# 파이썬 판 빌드 부산물
+__pycache__/
+*.pyc
+voice_novel/build/
+voice_novel/dist/
+*.spec
+*.exe
+
+# 비밀 키
+.env
